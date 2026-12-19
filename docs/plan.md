@@ -165,7 +165,8 @@ Assumes ~50 actions/player/day (2 writes + 4 reads each) and ~3 MB download unle
 - [ ] Age: 18+ at launch, or parental consent from day one
 - [ ] Look: realistic night garden vs lighter style for cheap phones
 - [ ] Day and night: real time, always night, or player's choice
-- [ ] Avatar in Phase 1 or camera only
+- [x] Avatar in Phase 1: yes, a simple villager with the camera behind; first person as an option
+- [x] Home interiors: Phase 1 one basic room (bed, chest, framed deed); full decorating in Phase 2
 - [ ] Starting crops (5–8)
 - [ ] First house styles
 - [ ] Languages (English only, or Hindi/Malayalam too)

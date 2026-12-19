@@ -149,18 +149,24 @@ var HU=(function(){var b=0,bd=1e9;for(var k=0;k<NS;k++)if(sx[k]<0&&Math.abs(sz[k
 
 var WATER=-.3;
 function shoreR(a){return 12.6+.9*Math.sin(2*a+.4)+.55*Math.sin(3*a+2.1)+.3*Math.sin(5*a+.9)}
+/* FLAT: the big starter plot's ground is levelled, easing back to the hills just outside its fence */
+var FLAT=null;
 function height(x,z){var r=Math.sqrt(x*x+z*z),a=Math.atan2(z,x),e=shoreR(a);
-  return -1.35*(1-ss(e-2.2,e+1.1,r))+2.5*(1-ss(2.6,4.6,r))+.6*ss(45,54,r)*(.65+.35*Math.sin(a*5+1))}
+  var h=-1.35*(1-ss(e-2.2,e+1.1,r))+2.5*(1-ss(2.6,4.6,r))+.6*ss(45,54,r)*(.65+.35*Math.sin(a*5+1));
+  if(FLAT){var c=Math.cos(FLAT.ry),s2=Math.sin(FLAT.ry),dx=x-FLAT.x,dz=z-FLAT.z,lx=dx*c-dz*s2,lz=dx*s2+dz*c,k=1-ss(0,1.6,Math.max(Math.abs(lx)-FLAT.hw,Math.abs(lz)-FLAT.hd,0));if(k>0)h+=(FLAT.y-h)*k}
+  return h}
 function bridgeY(x){return .3+1.35*Math.sin(Math.PI*(x-BX0)/(BX1-BX0))}
 STONES=[0.95,1.85,2.55,3.35,4.15,5.0,5.75].map(function(a){var r=shoreR(a)+1.7;return [Math.cos(a)*r,Math.sin(a)*r]}).filter(function(p){return !nearDeck(p[0],p[1],1)}).concat([[15.7,2.2],[15.7,-2.2]]);
-var PLOTS=[.962,.008,.055,.102,.149,.196,.745,.792,.839,.57].map(function(u,i){var p=at(u),rr=Math.hypot(p.x,p.z),ox=p.x/rr,oz=p.z/rr,cx=p.x+ox*8,cz=p.z+oz*8;
+/* plot 9 is the player's own starter plot: 16 x 14 m inside the fence (the others are 10.4 x 9.1 m showcase plots) */
+var PLOTS=[.962,.008,.055,.102,.149,.196,.745,.792,.839,.57].map(function(u,i){var big=i===9,hw=big?8.3:5.3,hd=big?7.3:4.7,p=at(u),rr=Math.hypot(p.x,p.z),ox=p.x/rr,oz=p.z/rr,off=hd+3.3,cx=p.x+ox*off,cz=p.z+oz*off;
   var ry=Math.atan2(-ox,-oz),loc=function(lx,lz){var c=Math.cos(ry),s2=Math.sin(ry);return [cx+lx*c+lz*s2,cz-lx*s2+lz*c]};var h=loc(0,-2.3);
-  return {i:i,x:cx,z:cz,ry:ry,loc:loc,hx:h[0],hz:h[1]}});
-PLOTS.forEach(function(P){STONES.push(P.loc(3.2,4.9))});
-function plotLocal(x,z){for(var i=0;i<PLOTS.length;i++){var P=PLOTS[i],c=Math.cos(P.ry),s2=Math.sin(P.ry),dx=x-P.x,dz=z-P.z,lx=dx*c-dz*s2,lz=dx*s2+dz*c;if(Math.abs(lx)<5.3&&Math.abs(lz)<4.7)return [lx,lz]}return null}
-function inPlot(x,z,m){return PLOTS.some(function(P){var c=Math.cos(P.ry),s2=Math.sin(P.ry),dx=x-P.x,dz=z-P.z,lx=dx*c-dz*s2,lz=dx*s2+dz*c;return Math.abs(lx)<5.3+m&&Math.abs(lz)<4.7+m})}
+  return {i:i,x:cx,z:cz,ry:ry,loc:loc,hx:h[0],hz:h[1],big:big,hw:hw,hd:hd}});
+FLAT=(function(B){return {x:B.x,z:B.z,ry:B.ry,hw:B.hw,hd:B.hd,y:height(B.x,B.z)}})(PLOTS[9]);
+PLOTS.forEach(function(P){STONES.push(P.loc(P.big?2.4:3.2,P.hd+.2))});
+function plotLocal(x,z){for(var i=0;i<PLOTS.length;i++){var P=PLOTS[i],c=Math.cos(P.ry),s2=Math.sin(P.ry),dx=x-P.x,dz=z-P.z,lx=dx*c-dz*s2,lz=dx*s2+dz*c;if(Math.abs(lx)<P.hw&&Math.abs(lz)<P.hd)return [lx,lz,i]}return null}
+function inPlot(x,z,m){return PLOTS.some(function(P){var c=Math.cos(P.ry),s2=Math.sin(P.ry),dx=x-P.x,dz=z-P.z,lx=dx*c-dz*s2,lz=dx*s2+dz*c;return Math.abs(lx)<P.hw+m&&Math.abs(lz)<P.hd+m})}
 function onBridge(x,z){return x>BX0-.4&&x<BX1+.4&&Math.abs(z)<.88}
-function groundY(x,z){var f=scr?scr.floor(x,z):null;if(f!==null)return f;f=house?house.floor(x,z):null;if(f!==null)return f;f=stage?stage.floor(x,z):null;if(f!==null)return f;var h=height(x,z);return onBridge(x,z)?Math.max(h,bridgeY(x)):h}
+function groundY(x,z){if(window.__floor){var ff=window.__floor(x,z);if(ff!=null)return ff}var f=scr?scr.floor(x,z):null;if(f!==null)return f;f=house?house.floor(x,z):null;if(f!==null)return f;f=stage?stage.floor(x,z):null;if(f!==null)return f;var h=height(x,z);return onBridge(x,z)?Math.max(h,bridgeY(x)):h}
 
 // ~~ where trees and lamps stand ~~
 var hideInMirror=[], circles=[], PR=.3;
@@ -268,7 +274,7 @@ var ripI=0, ripT=2;
     g.setAttribute('position',new THREE.Float32BufferAttribute(v,3));g.setAttribute('color',new THREE.Float32BufferAttribute(cl,3));g.computeVertexNormals();L.push([g,M(Math.cos(a)*.05,0,Math.sin(a)*.05,0,a),PLAIN])}
   var tuft=fuse(L),N=LOW?10000:34000,gm=many(tuft,windy(catchy(flat(0xffffff,{vertexColors:true,side:THREE.DoubleSide})),1,.55),N);
   for(var n=0;n<N*3&&gm.count<N;n++){var x,z;if(n%5<3){var pu=at(q()),off=(1.1+Math.pow(q(),1.8)*11)*(q()<.5?-1:1);x=pu.x+pu.nx*off;z=pu.z+pu.nz*off}else{var r=Math.sqrt(q())*56,a2=q()*6.283;x=Math.cos(a2)*r;z=Math.sin(a2)*r}var h2=height(x,z);
-    if(h2<-.12||Math.hypot(x,z)<.7)continue;var pl=plotLocal(x,z);if(pl&&(Math.abs(pl[0])>5.05||Math.abs(pl[1])>4.4||(Math.abs(pl[0])<4.3&&pl[1]<1.7)||(Math.abs(pl[0])<1.05)||(pl[0]>1.7&&pl[0]<4.7&&pl[1]>1.1&&pl[1]<3.7)))continue;if(!pl&&inPlot(x,z,.25))continue;var d=distPath(x,z).d;if(d<.9+q()*.45||onBridge(x,z))continue;var k=(.7+q()*.55)*(pl?.42:1),tint=q()*.035;
+    if(h2<-.12||Math.hypot(x,z)<.7)continue;var pl=plotLocal(x,z);if(pl&&PLOTS[pl[2]].big)continue;if(pl&&(Math.abs(pl[0])>5.05||Math.abs(pl[1])>4.4||(Math.abs(pl[0])<4.3&&pl[1]<1.7)||(Math.abs(pl[0])<1.05)||(pl[0]>1.7&&pl[0]<4.7&&pl[1]>1.1&&pl[1]<3.7)))continue;if(!pl&&inPlot(x,z,.25))continue;var d=distPath(x,z).d;if(d<.9+q()*.45||onBridge(x,z))continue;var k=(.7+q()*.55)*(pl?.42:1),tint=q()*.035;
     var c=litAt((.06+tint)*shade(x,z),(.15+tint)*shade(x,z),.085*shade(x,z),x,z,1.1);stamp(gm,x,h2-.02,z,0,q()*6.283,0,k,k*(.8+q()*.5),k,c)}
   gm.instanceColor.needsUpdate=true;})();
 
@@ -369,7 +375,7 @@ var lampGlow, lampHalo=[], lampLvl=[], lampRang=[];
 
 // ~~ the cherry on the island: a full crown of blossom, branches weeping to the water, wishes tied on ~~
 var tags, tagBase=[], treeLight, blossomM;
-var KIT=treeKit(THREE,mergeBufferGeometries,{LOW:LOW,uT:uT,scene:scene,ground:height});
+var KIT=treeKit(THREE,mergeBufferGeometries,{LOW:LOW,uT:uT,scene:scene,ground:height});window.__KIT=KIT;
 (function(){var q=rng(33),top=vec(.3,3.8,-.2),i;
   /* the owner's sakura, grown in full and large, stands in the middle of the island */
   KIT.plant([{kind:'sakura',x:0,y:height(0,0)-.05,z:0,s:1.75,rot:.6,seed:4242,hero:true}]).forEach(function(c){block(c[0],c[1],c[2])});
@@ -519,10 +525,12 @@ try{
 // ~~ you: position, speed, where you drag ~~
 var START_U=.9, startAt=at(START_U), EYES=1.65, startYaw=Math.atan2(-startAt.tx,-startAt.tz);
 /* where you are (x, z, feet at fy), how fast you move, and where you drag (yaw, pitch, eased towards tyaw, tpitch) */
-var me={yaw:startYaw,tyaw:startYaw,pitch:.02,tpitch:.02,x:startAt.x,z:startAt.z,fy:height(startAt.x,startAt.z),vx:0,vy:0,vz:0,ground:true};
+var me={yaw:startYaw,tyaw:startYaw,pitch:.02,tpitch:.02,x:startAt.x,z:startAt.z,fy:height(startAt.x,startAt.z),vx:0,vy:0,vz:0,ground:true};window.__me=me;
 var stroll=false, loopU=START_U, guideYaw=0, lookAside=0, gait=0, sink=0, fov=baseFov(), tilt=0;
 /* can you stand here? not in the pond, not through walls, not off the edge of the bridge */
 function okGround(x,z){
+  /* the village page can claim places of its own, such as the room inside your house */
+  if(window.__ok){var o=window.__ok(x,z);if(o!==undefined)return o}
   if(Math.hypot(x,z)>54)return false;
   if(house.blocked(x,z)||stage.blocked(x,z)||scr.blocked(x,z))return false;
   if(onBridge(x,z))return true;
@@ -1136,6 +1144,8 @@ function frame(now){
   if(!begun){if(!still)me.tyaw+=dt*.04}
   else if(!held)move(dt);
   var speed=head(dt);
+  /* the village page moves your character and may place the camera itself (behind you, or inside your house) */
+  if(window.__onFrame)window.__onFrame(dt,me,speed,camera);
   garden(dt,speed);
   if(composer)composer.render();else renderer.render(scene,camera);
   rafId=requestAnimationFrame(frame);
