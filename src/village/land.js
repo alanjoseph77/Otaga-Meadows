@@ -181,6 +181,14 @@ export function buildLand(id) {
     itemsG.add(ghost); return { move(x, z, rot, ok) { ghost.position.set(x, type === 'house' ? .01 : .02, z); ghost.rotation.y = rot * Math.PI / 2; ghost.traverse(o => { if (o.isMesh && o.material.emissive) o.material.emissive.set(ok ? '#0a3010' : '#801010'); }); } };
   }
 
+  // a gold outline round the thing you picked in Edit land (f: its footprint, or null)
+  let markG = null;
+  function setMark(f) {
+    if (markG) { markG.parent.remove(markG); markG.traverse(o => o.geometry && o.geometry.dispose()); markG = null; }
+    if (!f || !itemsG) return;
+    markG = new T.Group(); const m = new T.MeshBasicMaterial({ color: '#ffd66b', toneMapped: false }), t = .08, w = f.x1 - f.x0 + .24, d = f.z1 - f.z0 + .24, cx = (f.x0 + f.x1) / 2, cz = (f.z0 + f.z1) / 2;
+    [[w + t, t, cx, cz - d / 2], [w + t, t, cx, cz + d / 2], [t, d, cx - w / 2, cz], [t, d, cx + w / 2, cz]].forEach(([a, b, x, z]) => { const o = new T.Mesh(new T.BoxGeometry(a, .04, b), m); o.position.set(x, .14, z); markG.add(o); });
+    itemsG.add(markG); }
   // hide a thing while you carry it somewhere else (Edit land); hold(null) shows them all again
   function hold(id) { objs.forEach((o, k) => { o.grp.visible = k !== id; }); }
   // where the door step of your house is on this plot, and which way it faces (an angle in plot space), or null
@@ -221,5 +229,5 @@ export function buildLand(id) {
     return best;
   }
   const inside = (x, z, m = 0) => { const [lx, lz] = local(x, z); return Math.abs(lx) < FX + m && Math.abs(lz) < FZ + m; };
-  return { id, group: g, label: L.label, layout, local, world, ry: Q.ry, beside, update, near, inside, setOpen, setGhost, hold, door, get items() { return items; }, get owned() { return isOwned; } };
+  return { id, group: g, label: L.label, layout, local, world, ry: Q.ry, beside, update, near, inside, setOpen, setGhost, setMark, hold, door, get items() { return items; }, get owned() { return isOwned; } };
 }

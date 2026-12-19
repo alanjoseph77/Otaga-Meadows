@@ -2,7 +2,7 @@
 // Each action is (db, uid, args, now) -> message, and throws GameError when it is not allowed.
 // Today `db` lives in the browser (backend/local.js); later each action becomes a Cloud Function
 // working on Firestore documents of the same shape (see docs/game-structure.md).
-import { START, CROPS, SAPLINGS, FURNITURE, OUTDOOR, HOUSES, SHOPS, SELL_LIMIT, LAND, LAYOUTS, MARKET, itemInfo } from './catalog.js';
+import { START, CROPS, SAPLINGS, FURNITURE, OUTDOOR, HOUSES, SHOPS, SELL_LIMIT, RESALE, LAND, LAYOUTS, MARKET, itemInfo } from './catalog.js';
 import { cropState, treeState, gameDay, gameSecs, marketPrice, storePrice, buyerRate, placeProblem } from './rules.js';
 
 export class GameError extends Error {}
@@ -134,6 +134,13 @@ export const ACTIONS = {
     db.market.pressure[item] = (db.market.pressure[item] || 0) + qty * .5;
     log(db, { at: now, uid, where: 'store', item, qty, price: each, coins: got });
     return `Sold ${qty} × ${CROPS[item].name.toLowerCase()} to the store for ${got} coins.`;
+  },
+  // a shop buys back the things it sells, at half price
+  sellBack(db, uid, { shop, item, qty }, now) {
+    const p = player(db, uid), S = SHOPS[shop]; if (!S || !S.sells.includes(item)) no('This shop does not buy that back.');
+    qty = int(qty, 1, 99); take(db, uid, item, qty); const each = Math.floor(itemInfo(item).price * RESALE), got = each * qty; p.coins += got;
+    log(db, { at: now, uid, where: shop, item, qty, price: each, coins: got });
+    return `Sold ${qty} × ${itemInfo(item).name.toLowerCase()} back to the shop for ${got.toLocaleString()} coins.`;
   },
   // land next door, with its own deed
   buyPlot(db, uid, { plot, agree }, now) {

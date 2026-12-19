@@ -73,7 +73,8 @@ export const SHOPS = {
   general: { name: 'General store', sells: [...Object.keys(CROPS).map(c => 'seed:' + c), ...Object.keys(SAPLINGS).map(k => 'sapling:' + k)], buysAt: .7 },
   home: { name: 'Home & garden', sells: [...Object.keys(FURNITURE).map(f => 'f:' + f), ...Object.keys(OUTDOOR).map(o => 'o:' + o)] },
 };
-export const SELL_LIMIT = 300;            // most crops one player can sell to the store per game day
+export const SELL_LIMIT = 300;
+export const RESALE = .5;                 // a shop buys back what it sells (seeds, saplings, furniture...) at half price            // most crops one player can sell to the store per game day
 
 // Land. Plot ids are the engine's plot numbers. Each must touch land you own. Plot 13 is on the -x side of
 // Plot 12 and Plot 14 on the +x side (the engine lays them out that way); mirror flips Plot 14's starting layout

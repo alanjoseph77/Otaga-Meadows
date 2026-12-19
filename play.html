@@ -58,8 +58,11 @@ button:focus-visible,input:focus-visible{outline:2px solid #ffd66b;outline-offse
 #homes button b{color:#ffd66b;font-size:11px;min-width:54px}
 #act{position:fixed;left:50%;bottom:26px;transform:translateX(-50%);z-index:20;display:none;align-items:center;gap:12px;padding:8px 8px 8px 16px;max-width:calc(100vw - 24px)}
 #act span{font-size:15px}
+#editbar{position:fixed;left:50%;bottom:84px;transform:translateX(-50%);z-index:20;display:none;align-items:center;gap:8px;padding:6px 8px;white-space:nowrap}#editbar b{font-size:14px;padding:0 4px}
+body.editing #pad,body.editing #keys{display:none!important}body.editing #menu>button:not(#b-edit):not(#b-bag):not(#b-rot){display:none}body.editing #world canvas{cursor:grab;touch-action:none}
+@media (pointer:coarse){#editbar{bottom:84px}body.editing #act{bottom:26px}}
 #act kbd{background:rgba(255,255,255,.14);border-radius:6px;padding:2px 7px;font:700 13px system-ui;margin-right:4px}
-#toast{position:fixed;left:50%;top:76px;transform:translateX(-50%);z-index:22;padding:10px 16px;font-size:15px;display:none;max-width:calc(100vw - 24px);text-align:center}
+#toast{position:fixed;left:50%;top:76px;transform:translateX(-50%);z-index:40;padding:10px 16px;font-size:15px;display:none;max-width:calc(100vw - 24px);text-align:center}
 #keys{position:fixed;left:12px;bottom:12px;z-index:20;font-size:13px;opacity:.7;text-shadow:0 1px 3px #000}
 #pad{display:none;position:fixed;left:26px;bottom:30px;width:110px;height:110px;border-radius:50%;background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.2);z-index:20;touch-action:none}
 #pad i{position:absolute;left:35px;top:35px;width:40px;height:40px;border-radius:50%;background:rgba(255,255,255,.35)}
@@ -79,6 +82,7 @@ button:focus-visible,input:focus-visible{outline:2px solid #ffd66b;outline-offse
 #p-body h3{font-size:13px;letter-spacing:.05em;text-transform:uppercase;color:#ffd66b;margin:16px 0 6px}
 #p-body p{line-height:1.45;margin:8px 0}
 #p-body .note{font-size:14px;opacity:.78}
+#p-body .coins-line{margin:0 0 6px;font-size:15px}
 #p-body .warn{color:#ffb09a}
 #p-body .row{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:8px 0;border-top:1px solid rgba(255,255,255,.08)}
 #p-body .row>span:first-child{min-width:0}
@@ -151,9 +155,10 @@ button:focus-visible,input:focus-visible{outline:2px solid #ffd66b;outline-offse
     <button class="ghost" id="b-test">Test tools</button>
   </div>
   <div id="homes"></div>
+  <div class="panel" id="editbar"><button class="ghost" id="eb-prev" aria-label="Previous plot">◀</button><b id="eb-plot"></b><button class="ghost" id="eb-next" aria-label="Next plot">▶</button><button class="btn" id="eb-add">Add from bag</button><button class="ghost" id="eb-done">Done</button></div>
   <div class="panel" id="act"><span id="act-text"></span><button class="btn" id="act-btn">Use</button><button class="ghost" id="act-alt" style="display:none"></button></div>
   <div class="panel" id="toast"></div>
-  <div id="keys">W A S D walk · drag to look · E use · B bag · V view · Edit land: E move · R turn · X to bag · Esc</div>
+  <div id="keys">W A S D walk · drag to look · E use · B bag · V view · Esc frees the mouse</div>
   <div id="pad"><i></i></div>
   <div id="testnote">Test build · game time runs 60× faster</div>
 </div>

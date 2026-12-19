@@ -39,6 +39,7 @@ Each action becomes one callable Cloud Function running the same code in a Fires
 | `claim` | Sign the deed: free starter plot, 200 coins, a few seeds |
 | `plant`, `water`, `harvest` | Farming, by bed id. Dry beds grow at half speed; ripe crops wilt after a game day |
 | `placeOut`, `removeOut` | Put a garden bed, a tree (sapling) or a garden thing anywhere free on your land; pick it up again into your bag (a tree comes back as a sapling; a bed only when nothing is growing; never the house). `placeProblem` in rules.js checks the spot (fence, path, way through, other things) on both sides |
+| `sellBack` | A shop buys back what it sells (seeds, saplings, furniture, garden things) at `RESALE` (half) of the price |
 | `moveOut` | Move anything on your land, the house included, to another free spot on it or onto another plot you own; a bed keeps its crop, a tree its growth. Both plots must be yours |
 | `buy` | Seeds and saplings (general store), furniture and garden things (Home & garden) |
 | `sell` | To the general store, at once, at 70% of the fair price; 300 a day |
