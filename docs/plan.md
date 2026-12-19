@@ -60,6 +60,7 @@ Lessons: land grows by expanding; simple visible market; homes inside the shared
 - Shared **village centre** (owned by nobody): pond and red bridge, shrine, festival stage, market street, general store, carpenter.
 - **Districts** of about 50 plots each around the centre. When a district is ~80% full, the next opens. New players start in the newest district.
 - **Plots** on a 1 m grid. Build only inside your border. Buy the plot touching yours to grow, up to 2 x 2.
+- **Starter plot size (proposed): 16 m × 14 m (224 m²)**, up from the prototype's 10.4 × 9.1 m (~95 m²). That leaves room around the house for a farm and fruit trees from day one (layout in world.md). At 2 x 2 a player has 32 m × 28 m.
 - **Land buying:** first only from the village with coins (centre-adjacent costs more). Later player-to-player sales for coins with a ~5% fee. Never real money.
 - **Inactive players:** after ~60 days the plot sleeps (crops wither); after ~180 days the house is packed into storage and the land returns to the village. Must be in the terms.
 - Districts also let each phone load only nearby players and houses.
@@ -69,10 +70,38 @@ Lessons: land grows by expanding; simple visible market; homes inside the shared
 1. Sign in with Google (one starter plot per Google account).
 2. Pick a village name and simple look.
 3. Choose a plot on a map of the newest district, or "Pick for me" (nearest free plot to the centre). Invite links place you near the friend if a plot is free.
-4. The server claims the plot in one transaction. If two players tap the same plot, one gets "Just taken, pick another".
+4. Read and sign the **land deed** (see below). The server then claims the plot and saves the signed deed in one transaction. If two players tap the same plot, one gets "Just taken, pick another".
 5. Starter home appears: free small hut, lawn, bamboo fence with your name on the gate, one empty bed, seeds and 200 coins.
 6. Guided first day: guide walks gate → centre → back, shows the store, planting and watering.
 7. One free home move in the first week.
+
+## Land deed: the agreement when you claim a plot
+
+Getting land should feel official, and the rules should be clear from day one. Before a plot is claimed, the player sees a **land deed**: a paper-scroll card they sign with a red hanko-style seal.
+
+**On the deed**
+
+- Deed number, holder's village name, district and plot number, size (16 m × 14 m), date.
+- "Granted free by the village of Otaga Meadows."
+
+**What you may do on your land:** build, farm, plant trees and decorate inside the fence; invite visitors; later, sell or swap it to other players for coins (5% fee).
+
+**What you agree to (short and plain)**
+
+1. One free starter plot per Google account.
+2. The land is part of the game. You get the right to use it in the game; it is not real property. It can never be bought, sold or swapped for real money, inside or outside the game.
+3. Keep it kind: no offensive names, signs or shapes on your plot.
+4. Visit your land: after 60 days away the plot sleeps and crops wither. After 180 days the house is packed into storage and the land goes back to the village. If you come back you get a new plot and your house back.
+5. The village may move a plot for repairs or village changes, with notice, to one of the same size or better.
+6. You are 18 or older.
+
+Below the rules: links to the full terms and privacy notice, an "I have read the rules" tick box, and a **Sign** button that stamps the seal. Nothing is claimed until it is signed.
+
+**After signing:** the deed hangs framed in the house and can be opened from the menu; the holder's name goes on the gate sign. Each extra plot bought gets its own deed; a land sale moves the deed to the new holder.
+
+**On the server:** `deeds/{deedId}` with uid, plotId, district, size, termsVersion, signedName and signedAt (server time), written by a Cloud Function in the same transaction as the plot claim; players can read but never write it. This is also the consent record the DPDP rules need. When the terms change, show what changed and ask to sign again at the next sign-in; the land stays theirs meanwhile.
+
+**Before launch:** a lawyer should check the wording, rule 2 most of all: it is what keeps land and coins clear of the Online Gaming Act.
 
 ## Economy
 
@@ -129,6 +158,8 @@ Assumes ~50 actions/player/day (2 writes + 4 reads each) and ~3 MB download unle
 ## Decisions still open
 
 - [x] Game name: **Otaga Meadows**
+- [ ] Starter plot size: 16 m × 14 m proposed (prototype has 10.4 × 9.1 m)
+- [ ] Land deed wording (lawyer check)
 - [ ] Address: own domain vs sub-address (e.g. meadows.otaga.in)
 - [ ] Money: free with cosmetics later, fully free, or one-time price
 - [ ] Age: 18+ at launch, or parental consent from day one

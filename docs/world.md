@@ -94,6 +94,26 @@ Small upgrades between steps: roof colour, wall colour, noren curtain, rooms, de
 
 **Plot look (agreed with owner):** natural short grass (no flat green "mat"), no round "dummy" shrubs, real leafy crops in a wooden-edged bed, gravel around the house and a gravel path with stepping stones to a gate, bamboo fence (yotsume-gaki), signboard on a post beside the gate. See `docs/images/village-hut-natural-plot.jpg`.
 
+**Starter plot layout (proposed, 16 m wide × 14 m deep).** Big enough that the hut can grow up to Home 6 without moving, with a farm and trees around it:
+
+| Zone | Size | What goes there |
+| --- | --- | --- |
+| House and gravel | 9 m × 7.5 m, back middle | Hut now; fits the farmhouse (8.2 × 7.4 m) and up to the veranda house later |
+| Back corners | 3.5 m × 7.5 m each side | Storehouse (3.6 × 3.6 m) on one side, a row of tea bushes on the other |
+| Farm | 6.5 m × 6.5 m, front left | 6 beds of 1.2 × 3 m in two rows, 0.6 m paths between (Phase 1); more beds later |
+| Trees | 6.5 m × 6.5 m, front right | 3 tree spots, 3 m apart: fruit trees or a cherry, maple or pine for looks |
+| Path and gate | 1.7 m wide, front middle | Gravel path with stepping stones to the gate and signboard |
+
+**Fruit trees (new).** Bought as saplings, they take a few real days to grow and then fruit again every 2 days. They give players a reason to plan ahead and come back:
+
+| Tree | Season | Grows in | Fruit sells for | Cooks into |
+| --- | --- | --- | --- | --- |
+| Plum (ume) | Spring | 3 days | 35 | Pickled plums |
+| Yuzu | Winter | 4 days | 40 | Yuzu tea |
+| Persimmon | Autumn | 4 days | 45 | Dried persimmon |
+
+Bigger plots mean fewer plots fit along the prototype's walking loop: the plots there sit 8 m off the path and need re-spacing before this size can be tried in the prototype.
+
 ## Things to collect
 
 River fish (sweetfish, carp, catfish, trout; rare golden koi), sea fish later, forage (mushrooms, bamboo shoots, chestnuts, herbs, stones), decorations (stone lantern, bonsai, bamboo fence, wind chime, paper lanterns, daruma, small torii, koi pond, cherry sapling, bench), one festival decoration per festival, a collection book.
