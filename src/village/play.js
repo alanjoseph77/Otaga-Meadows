@@ -10,7 +10,8 @@ import { buildMarket, SPOTS as MSPOTS, STALL_X, STALL_Z } from './market.js';
 import { buildRoom, RX, RZ, FY, RD, SPOTS } from './room.js';
 import { makeAvatar, LOOKS, DEFAULT_LOOK } from './avatar.js';
 import { drawDeed, RULES, PLOT } from './deed.js';
-import { CROPS, SAPLINGS, FURNITURE, SHOPS, LAND, MARKET, SELL_LIMIT, itemInfo } from '../game/catalog.js';
+import { CROPS, SAPLINGS, FURNITURE, OUTDOOR, SHOPS, LAND, MARKET, SELL_LIMIT, itemInfo } from '../game/catalog.js';
+import { placeProblem } from '../game/rules.js';
 import { createLocalBackend } from '../game/backend/local.js';
 import { currentUser } from '../game/auth.js';
 import { createStore } from '../game/store.js';
@@ -46,7 +47,7 @@ const sharpen = () => { const max = window.__renderer.capabilities.getMaxAnisotr
 sharpen(); setTimeout(sharpen, 3000);
 const dateOf = ms => new Date(ms).toLocaleDateString(undefined, { day: 'numeric', month: 'long', year: 'numeric' });
 
-let started = false, indoors = false, view = prefs.view || 'behind', face = 0, action = null, deco = null, panelFn = null;
+let started = false, indoors = false, view = prefs.view || 'behind', face = 0, action = null, deco = null, edit = null, panelFn = null;
 store.on(v => { V = v; lands.forEach(l => l.update(v.plots[l.id]));
   lands.forEach(l => { if (l.beside) starter.setOpen(Math.sign(l.beside), v.plots[l.id].mine && v.plots[9].mine); }); market.update(v); room.setPlaced(v.home.placed); hud(); if (panelFn) panelFn(); });
 
@@ -74,6 +75,7 @@ window.__onFrame = (dt, m, speed, camera) => {
     tmp.y = Math.max(tmp.y, window.__height(tmp.x, tmp.z) + .45); camP.lerp(tmp, k);
     camT.lerp(tmp.set(m.x, m.fy + 1.45, m.z), k); camera.position.copy(camP); camera.lookAt(camT);
   } else avatar.group.visible = false;
+  if (edit && edit.item) moveOutGhost(m);
 };
 
 // ---------- what you can use from where you stand ----------
@@ -93,15 +95,19 @@ function findAction(m) {
     else if (lz < -RD / 2 + 1.1 && Math.abs(lx) < .9) a = { text: 'Read your land deed', run: () => showDeed(V.deeds[0]) };
     else { const p = room.nearest(lx, lz); if (p) a = { text: `Pick up the ${FURNITURE[p.item].name.toLowerCase()}`, run: () => act('pickup', { id: p.id }) }; }
   } else {
-    for (const l of lands) { if (!l.inside(m.x, m.z, 3)) continue; const [lx, lz] = l.local(m.x, m.z), n = l.near(lx, lz); if (!n) continue; const vp = V.plots[l.id];
+    if (edit && edit.item) a = edit.land ? { text: edit.ok ? `Put the ${itemInfo(edit.item).name.toLowerCase()} here · R turns it` : `${edit.why} · R turns it`, run: edit.ok ? putDown : null }
+      : { text: 'Walk onto your land to put it down', run: null };
+    else for (const l of lands) { if (!l.inside(m.x, m.z, 3)) continue; const [lx, lz] = l.local(m.x, m.z), n = l.near(lx, lz); if (!n) continue; const vp = V.plots[l.id];
+      if (edit && vp.mine && n.item) { a = pickUpAction(l, n.item); break; }
       if (n.type === 'sale') a = { text: `${l.label} for sale · ${fmt(vp.price)} coins`, run: () => openPanel(() => landPanel(l.id)) };
       else if (!vp.mine) a = { text: `${vp.ownerName}'s land`, run: null };
       else if (n.type === 'door') a = { text: 'Go inside your hut', run: goIn };
-      else if (n.type === 'bed') a = bedAction(l, n.i);
-      else if (n.type === 'tree') a = treeAction(l, n.i);
+      else if (n.type === 'bed') a = bedAction(l, n.item);
+      else if (n.type === 'tree') a = treeAction(l, n.item);
+      else if (n.type === 'deco') a = { text: `Your ${OUTDOOR[n.item.kind].name.toLowerCase()} · Edit land to move it`, run: null };
       break; }
-    if (!a) { const n = market.near(m.x, m.z);
-      if (n && n.type === 'shop') a = { text: n.shop === 'general' ? 'General store · buy seeds, sell crops' : 'Home goods · furniture', run: () => openPanel(() => shopPanel(n.shop)) };
+    if (!a && !edit) { const n = market.near(m.x, m.z);
+      if (n && n.type === 'shop') a = { text: n.shop === 'general' ? 'General store · buy seeds, sell crops' : 'Home & garden · furniture, beds, lanterns', run: () => openPanel(() => shopPanel(n.shop)) };
       else if (n && n.type === 'board') a = { text: "Read today's market prices", run: () => openPanel(boardPanel) };
       else if (n && n.type === 'stall') { const s = V.stalls[n.i];
         a = s.forSale ? { text: `Stall for sale · ${fmt(s.price)} coins`, run: () => openPanel(() => stallPanel(n.i)) }
@@ -112,19 +118,25 @@ function findAction(m) {
   if (key !== (action ? action.text : '')) { $('act').style.display = a ? 'flex' : 'none'; $('act-text').innerHTML = a ? (a.run ? '<kbd>E</kbd>' : '') + esc(a.text) : ''; $('act-btn').style.display = a && a.run ? '' : 'none'; }
   action = a;
 }
-function bedAction(l, i) {
-  const b = V.plots[l.id].beds[i];
-  if (!b) return { text: 'Empty bed · plant seeds', run: () => openPanel(() => plantPanel(l.id, i)) };
+function bedAction(l, it) {
+  const b = it.crop, args = { plot: l.id, id: it.id };
+  if (!b) return { text: 'Empty bed · plant seeds', run: () => openPanel(() => plantPanel(l.id, it.id)) };
   const n = cropName(b.crop);
-  if (b.stage === 3) return { text: `The ${n} wilted · clear the bed`, run: () => act('harvest', { plot: l.id, bed: i }) };
-  if (b.stage === 2) return { text: `Harvest ${n} · ${CROPS[b.crop].yield} into your bag`, run: () => act('harvest', { plot: l.id, bed: i }) };
-  if (!b.watered) return { text: `Water the ${n} · grows twice as fast · ${secs(b.left)} left`, run: () => act('water', { plot: l.id, bed: i }) };
+  if (b.stage === 3) return { text: `The ${n} wilted · clear the bed`, run: () => act('harvest', args) };
+  if (b.stage === 2) return { text: `Harvest ${n} · ${CROPS[b.crop].yield} into your bag`, run: () => act('harvest', args) };
+  if (!b.watered) return { text: `Water the ${n} · grows twice as fast · ${secs(b.left)} left`, run: () => act('water', args) };
   return { text: `${CROPS[b.crop].name} growing · ready in ${secs(b.left)}`, run: null };
 }
-function treeAction(l, i) {
-  const t = V.plots[l.id].trees[i];
-  if (!t) return { text: 'Empty tree spot · plant a sapling', run: () => openPanel(() => treePanel(l.id, i)) };
-  return { text: t.stage ? `Your ${SAPLINGS[t.kind].name.replace(' sapling', '').toLowerCase()} tree` : `Young ${SAPLINGS[t.kind].name.toLowerCase()} · grown in ${secs(t.left)}`, run: null };
+const treeName = k => ({ sakura: 'cherry', maple: 'maple', pine: 'black pine' })[k];
+function treeAction(l, it) {
+  const t = it.tree;
+  return { text: t.stage ? `Your ${treeName(t.kind)} tree` : `Young ${treeName(t.kind)} · grown in ${secs(t.left)}`, run: null };
+}
+// in Edit land: pick things up again (back into your bag)
+function pickUpAction(l, it) {
+  const name = it.type === 'tree' ? `${treeName(it.kind)} tree` : OUTDOOR[it.kind].name.toLowerCase();
+  if (it.type === 'bed' && it.crop && it.crop.stage !== 3) return { text: `Garden bed · harvest it before you move it`, run: null };
+  return { text: it.type === 'tree' ? `Dig up the ${name} (back in your bag as a sapling)` : `Pick up the ${name}`, run: () => act('removeOut', { plot: l.id, id: it.id }) };
 }
 function doAction() { if (started && action && action.run && !panelFn) action.run(); }
 
@@ -145,6 +157,7 @@ function draw(title, html) { $('p-title').textContent = title; if (html === last
 $('p-close').onclick = closePanel;
 $('panel').addEventListener('click', async e => { const b = e.target.closest('[data-act]'); if (!b) return; const args = JSON.parse(b.dataset.args || '{}');
   if (b.dataset.act === 'go') return go(args); if (b.dataset.act === 'decorate') { closePanel(); return startDeco(args.item); } if (b.dataset.act === 'deed') return showDeed(V.deeds[args.i]);
+  if (b.dataset.act === 'putdown') { closePanel(); return startEdit(args.item); } if (b.dataset.act === 'editdone') { closePanel(); return stopEdit(); }
   if (b.dataset.from) for (const [k, id] of Object.entries(JSON.parse(b.dataset.from))) args[k] = $(id).type === 'checkbox' ? $(id).checked : $(id).value;
   b.disabled = true; const r = await act(b.dataset.act, args); if (r.ok && b.dataset.close) closePanel(); });
 const btn = (label, act, args, extra = '') => `<button class="btn sm" data-act="${act}" data-args='${esc(JSON.stringify(args || {}))}' ${extra}>${label}</button>`;
@@ -152,12 +165,12 @@ const coin = n => `<span class="coin">${fmt(n)}</span>`;
 const bagCount = id => V.bag[id] || 0;
 
 function bagPanel() {
-  const groups = { crop: 'Harvest', seed: 'Seeds', sapling: 'Saplings', furniture: 'Furniture' }, rows = {};
+  const groups = { crop: 'Harvest', seed: 'Seeds', sapling: 'Saplings', outdoor: 'For your land', furniture: 'Furniture' }, rows = {};
   Object.entries(V.bag).forEach(([id, n]) => { const info = itemInfo(id); (rows[info.kind] = rows[info.kind] || []).push([id, n, info]); });
   let html = `<p class="note">${V.me ? `${fmt(V.me.coins)} coins.` : ''} Sell your harvest at the market: the general store pays at once, or put it on your own stall for a better price.</p>`;
   if (!Object.keys(rows).length) html += '<p>Your bag is empty.</p>';
   for (const k of Object.keys(groups)) if (rows[k]) html += `<h3>${groups[k]}</h3>` + rows[k].map(([id, n, info]) => `<div class="row"><span><b>${n} ×</b> ${esc(info.name)}</span>${
-    k === 'furniture' ? (indoors ? btn('Place', 'decorate', { item: id.slice(2) }) : '<small>place it inside your hut</small>') : k === 'crop' ? `<small>market ${V.prices[id].market} each</small>` : ''}</div>`).join('');
+    k === 'furniture' ? (indoors ? btn('Place', 'decorate', { item: id.slice(2) }) : '<small>place it inside your hut</small>') : (k === 'outdoor' || k === 'sapling') ? (indoors ? '<small>put it down outside</small>' : btn('Put down', 'putdown', { item: id })) : k === 'crop' ? `<small>market ${V.prices[id].market} each</small>` : ''}</div>`).join('');
   draw('Your bag', html);
 }
 function shopPanel(shop) {
@@ -168,33 +181,36 @@ function shopPanel(shop) {
     html += `<h3>Sell your harvest</h3><p class="note">The store always buys, at ${Math.round(S.buysAt * 100)}% of the fair price. You get more at your own stall. Today: ${sold} of ${SELL_LIMIT} sold here.</p>`;
     html += crops.length ? crops.map(c => `<div class="row"><span><b>${bagCount(c)} ×</b> ${CROPS[c].name}<small> · store ${V.prices[c].store}, market ${V.prices[c].market}</small></span><span>${btn(`Sell 1 · ${coin(V.prices[c].store)}`, 'sell', { item: c, qty: 1 })} ${btn(`Sell all · ${coin(V.prices[c].store * bagCount(c))}`, 'sell', { item: c, qty: bagCount(c) })}</span></div>`).join('') : '<p>Nothing to sell. Harvest your crops first.</p>';
     html += '<h3>Seeds (one bed each)</h3>';
-  } else html += '<p class="note">Things for inside your hut. Once bought, open your bag inside the hut and press Place.</p>';
+  } else html += '<p class="note">Furniture goes inside your hut: open your bag there and press Place. Garden things go on your land: press Edit land outside.</p><h3>Furniture</h3>';
   html += S.sells.map(id => { const info = itemInfo(id), c = id.startsWith('seed:') ? CROPS[id.slice(5)] : null, sp = id.startsWith('sapling:') ? SAPLINGS[id.slice(8)] : null;
-    const sub = c ? `grows in ${gameTime(c.grow)} · ${c.yield} per bed · sells ~${c.base} each` : sp ? 'for a tree spot · a grown tree in a day' : '';
+    const sub = c ? `grows in ${gameTime(c.grow)} · ${c.yield} per bed · sells ~${c.base} each` : sp ? 'a grown tree in a game day' : id.startsWith('o:bed') ? 'grow one crop at a time in it' : '';
     const own = bagCount(id) ? ` · you have ${bagCount(id)}` : '';
-    return (id === 'sapling:sakura' ? '<h3>Saplings</h3>' : '') + `<div class="row"><span>${esc(info.name)}<small>${sub ? ' · ' + sub : ''}${own}</small></span><span>${btn(`Buy · ${coin(info.price)}`, 'buy', { shop, item: id, qty: 1 })}${c ? ' ' + btn(`× 5 · ${coin(info.price * 5)}`, 'buy', { shop, item: id, qty: 5 }) : ''}</span></div>`; }).join('');
+    return (id === 'sapling:sakura' ? '<h3>Saplings (plant them anywhere on your land)</h3>' : id === 'o:bed' ? '<h3>For your land</h3>' : '') + `<div class="row"><span>${esc(info.name)}<small>${sub ? ' · ' + sub : ''}${own}</small></span><span>${btn(`Buy · ${coin(info.price)}`, 'buy', { shop, item: id, qty: 1 })}${c ? ' ' + btn(`× 5 · ${coin(info.price * 5)}`, 'buy', { shop, item: id, qty: 5 }) : ''}</span></div>`; }).join('');
   draw(S.name, html);
 }
 function boardPanel() {
   draw(`Market prices · day ${V.day % 1000}`, `<p class="note">What villagers pay at the stalls today. Prices move a little each day and drop when lots of one crop is sold. The general store pays a fixed ${Math.round(SHOPS.general.buysAt * 100)}%.</p>
     <table><tr><th>Crop</th><th>Market</th><th>Yesterday</th><th>Store pays</th></tr>${Object.keys(CROPS).map(c => { const p = V.prices[c]; return `<tr><td>${CROPS[c].name}</td><td><b>${p.market}</b></td><td>${p.yesterday}</td><td>${p.store}</td></tr>`; }).join('')}</table>`);
 }
-function plantPanel(plot, bed) {
+function plantPanel(plot, id) {
   const seeds = Object.keys(CROPS).filter(c => bagCount('seed:' + c));
-  draw('Plant this bed', seeds.length ? '<p class="note">Water it after planting: dry soil grows at half speed. Pick it within a day of ripening or it wilts.</p>' + seeds.map(c => `<div class="row"><span><b>${bagCount('seed:' + c)} ×</b> ${CROPS[c].seedName}<small> · ${gameTime(CROPS[c].grow)} · ${CROPS[c].yield} per bed</small></span>${btn('Plant', 'plant', { plot, bed, crop: c }, 'data-close="1"')}</div>`).join('')
+  draw('Plant this bed', seeds.length ? '<p class="note">Water it after planting: dry soil grows at half speed. Pick it within a day of ripening or it wilts.</p>' + seeds.map(c => `<div class="row"><span><b>${bagCount('seed:' + c)} ×</b> ${CROPS[c].seedName}<small> · ${gameTime(CROPS[c].grow)} · ${CROPS[c].yield} per bed</small></span>${btn('Plant', 'plant', { plot, id, crop: c }, 'data-close="1"')}</div>`).join('')
     : '<p>You have no seeds. Buy them at the general store in the market, across the lane.</p>' + btn('Walk me to the market', 'go', { to: 'market' }));
 }
-function treePanel(plot, spot) {
-  const kinds = Object.keys(SAPLINGS).filter(k => bagCount('sapling:' + k));
-  draw('Plant a tree', kinds.length ? kinds.map(k => `<div class="row"><span>${SAPLINGS[k].name}</span>${btn('Plant', 'plantTree', { plot, spot, kind: k }, 'data-close="1"')}</div>`).join('')
-    : `<p>You have no saplings. The general store sells cherry, maple and black pine saplings (from ${fmt(SAPLINGS.sakura.price)} coins).</p>` + btn('Walk me to the market', 'go', { to: 'market' }));
+// Edit land: what you can put down, from your bag
+function editPanel() {
+  const ids = Object.keys(V.bag).filter(id => id.startsWith('o:') || id.startsWith('sapling:'));
+  draw('Edit your land', `<p class="note">Choose something to put down, then walk to where you want it: it shows on the ground in front of you. R turns it, E puts it down. To move or remove something, walk up to it and press E: it goes back into your bag. The path, the hut and the way through to the next plot stay clear.</p>`
+    + (ids.length ? ids.map(id => `<div class="row"><span><b>${V.bag[id]} ×</b> ${esc(itemInfo(id).name)}</span>${btn('Put down', 'putdown', { item: id })}</div>`).join('')
+      : '<p>Nothing to put down. Garden beds, lanterns, benches and more are at Home &amp; garden in the market; saplings at the general store.</p>')
+    + `<p>${btn('Done editing', 'editdone', {})}</p>`);
 }
 function landPanel(id) {
   const L = LAND[id], vp = V.plots[id];
   if (vp.owner) return draw(L.label, `<p>${esc(vp.ownerName)} owns this land.</p>`);
   const touches = V.me.plots.includes(L.needs);
   draw(`Buy ${L.label}`, `<div class="paper"><h2>Land Deed</h2><div class="sub">Sold by the village of Otaga Meadows</div>
-    <dl><dt>Land</dt><dd>${L.label}, ${L.district}</dd><dt>Size</dt><dd>16 m × 14 m · ${id === 9 ? '' : '12 crop beds, 4 tree spots'}</dd><dt>Price</dt><dd>${fmt(L.price)} game coins</dd><dt>Holder</dt><dd>${esc(V.me.name)}</dd></dl>
+    <dl><dt>Land</dt><dd>${L.label}, ${L.district}</dd><dt>Size</dt><dd>16 m × 14 m · ${id === 9 ? '' : '12 garden beds, room for trees'}</dd><dt>Price</dt><dd>${fmt(L.price)} game coins</dd><dt>Holder</dt><dd>${esc(V.me.name)}</dd></dl>
     <p class="may">The same rules as your first deed apply. Game coins only: land can never be bought or sold for real money.</p>
     ${touches ? '' : `<p class="warn">You can only buy land that touches yours. Buy ${LAND[L.needs].label} first.</p>`}
     <label class="agree"><input type="checkbox" id="l-agree"> I agree to the deed's rules</label>
@@ -232,18 +248,38 @@ function moveGhost(m) { const lx = m.x - RX - Math.sin(face) * -.85, lz = m.z - 
   deco.lx = Math.round(lx * 4) / 4; deco.lz = Math.round(lz * 4) / 4; deco.ok = room.canPlace(deco.item, deco.lx, deco.lz);
   deco.ghost.position.set(deco.lx, FY, deco.lz); deco.ghost.rotation.y = deco.rot * Math.PI / 2; deco.ghost.visible = true;
   deco.ghost.traverse(o => { if (o.isMesh) o.material.emissive && o.material.emissive.set(deco.ok ? '#000000' : '#801010'); }); }
+// ---------- editing your land outside ----------
+function startEdit(item) { if (indoors) return toast('Go outside to edit your land.');
+  if (edit && edit.land && edit.ghostFor) edit.land.setGhost(null);
+  edit = { item: item || null, rot: 0, land: null, ghostFor: null, ok: false, why: '' };
+  $('b-edit').textContent = 'Done editing'; $('b-rot').style.display = item ? 'block' : 'none';
+  if (!item) { openPanel(editPanel); toast('Edit land: walk up to anything and press E to pick it up, or choose something to put down.'); } }
+function stopEdit() { if (edit && edit.land) edit.land.setGhost(null); edit = null; $('b-edit').textContent = 'Edit land'; $('b-rot').style.display = 'none'; }
+// the ghost stands on the ground in front of you, on whichever of your plots that is
+function moveOutGhost(m) {
+  const [k, v] = edit.item.split(':'), type = k === 'sapling' ? 'tree' : v === 'bed' ? 'bed' : 'deco', reach = type === 'bed' ? 2.1 : 1.4;
+  const tx = m.x + Math.sin(face) * reach, tz = m.z + Math.cos(face) * reach;
+  const land = lands.find(l => V.plots[l.id].mine && l.inside(tx, tz));
+  if (land !== edit.land) { if (edit.land) edit.land.setGhost(null); edit.land = land || null; edit.ghost = land ? land.setGhost(type, v) : null; }
+  if (!land) return;
+  const [lx, lz] = land.local(tx, tz); edit.x = Math.round(lx * 4) / 4; edit.z = Math.round(lz * 4) / 4;
+  edit.why = placeProblem(land.id, type, v, edit.x, edit.z, edit.rot, land.items) || ''; edit.ok = !edit.why;
+  edit.ghost.move(edit.x, edit.z, edit.rot, edit.ok);
+}
+async function putDown() { const it = edit.item, r = await act('placeOut', { plot: edit.land.id, item: it, x: edit.x, z: edit.z, rot: edit.rot });
+  if (r.ok && !V.bag[it]) { edit.land.setGhost(null); edit.land = null; edit.item = null; $('b-rot').style.display = 'none'; } }
 async function placeIt() { const r = await act('place', { item: deco.item, x: deco.lx, z: deco.lz, rot: deco.rot }); if (r.ok) stopDeco(); }
 
 // ---------- moving about ----------
-function goIn() { indoors = true; g.place(RX + SPOTS.door[0], RZ + SPOTS.door[1] - .25, 0, 0); camP.set(RX, FY + 4.6, RZ + RD / 2 + 3.3); camT.set(RX, FY + .8, RZ); $('b-deco').style.display = 'block'; toast('Your hut. Open your bag and press Place to put furniture in.'); }
-function goOut() { if (deco) stopDeco(); indoors = false; $('b-deco').style.display = 'none'; const w = starter.world(ENTRY[0], ENTRY[1] + .3); g.place(w[0], w[1], starter.ry + Math.PI, .05); snapCam(); }
+function goIn() { if (edit) stopEdit(); indoors = true; g.place(RX + SPOTS.door[0], RZ + SPOTS.door[1] - .25, 0, 0); camP.set(RX, FY + 4.6, RZ + RD / 2 + 3.3); camT.set(RX, FY + .8, RZ); $('b-deco').style.display = 'block'; $('b-edit').style.display = 'none'; toast('Your hut. Open your bag and press Place to put furniture in.'); }
+function goOut() { if (deco) stopDeco(); indoors = false; $('b-deco').style.display = 'none'; $('b-edit').style.display = ''; const w = starter.world(ENTRY[0], ENTRY[1] + .3); g.place(w[0], w[1], starter.ry + Math.PI, .05); snapCam(); }
 async function rest() { const r = await store.act('testSkip', { hours: 8 }); toast(r.ok ? 'You slept for eight game hours. Your crops grew and your stall kept selling.' : r.msg); }
 function showDeed(d) { if (!d) return; drawDeed(deedCanvas, { name: d.name, date: dateOf(d.signedAt), signed: true, land: { no: d.no, plot: d.label, district: d.district } }); room.refreshDeed();
   $('view-img').src = deedCanvas.toDataURL('image/png'); $('view').style.display = 'grid'; g.setPaused(true);
   if (V.deeds[0] && d !== V.deeds[0]) setTimeout(() => { drawDeed(deedCanvas, { name: V.deeds[0].name, date: dateOf(V.deeds[0].signedAt), signed: true }); room.refreshDeed(); }, 50); }
 $('view-close').onclick = () => { $('view').style.display = 'none'; if (!panelFn) g.setPaused(false); };
 function snapCam() { camP.set(me.x + Math.sin(me.yaw) * 3.6, me.fy + 2.6, me.z + Math.cos(me.yaw) * 3.6); camT.set(me.x, me.fy + 1.45, me.z); }
-function placeAt(lx, lz, from, ry) { if (deco) stopDeco(); indoors = false; $('b-deco').style.display = 'none'; const w = from.world(lx, lz); g.place(w[0], w[1], ry, .05); face = ry + Math.PI; snapCam(); }
+function placeAt(lx, lz, from, ry) { if (deco) stopDeco(); indoors = false; $('b-deco').style.display = 'none'; $('b-edit').style.display = ''; const w = from.world(lx, lz); g.place(w[0], w[1], ry, .05); face = ry + Math.PI; snapCam(); }
 function go({ to }) { closePanel(); if (to === 'market') placeAt(0, 6.6, market, market.ry); else placeAt(0, FZ + 1.8, lands.find(l => l.id === to) || starter, (lands.find(l => l.id === to) || starter).ry); }
 
 let toastT = 0;
@@ -253,19 +289,21 @@ function hud() { if (!V.me) return; $('coins').textContent = fmt(V.me.coins); $(
 
 addEventListener('keydown', e => { if (!started || e.target.closest('input,select')) return;
   if (e.code === 'Escape' && panelFn) return closePanel();
-  if (e.code === 'KeyE') doAction(); if (e.code === 'KeyV') toggleView(); if (e.code === 'KeyB' && !panelFn) openPanel(bagPanel); if (e.code === 'KeyR' && deco) deco.rot = (deco.rot + 1) % 4; });
+  if (e.code === 'KeyE') doAction(); if (e.code === 'KeyV') toggleView(); if (e.code === 'KeyB' && !panelFn) openPanel(bagPanel); if (e.code === 'KeyR' && deco) deco.rot = (deco.rot + 1) % 4; if (e.code === 'KeyR' && edit && edit.item) edit.rot = (edit.rot + 1) % 4;
+  if (e.code === 'Escape' && edit && !panelFn) stopEdit(); });
 $('act-btn').onclick = e => { e.stopPropagation(); doAction(); };
 function toggleView() { view = view === 'behind' ? 'eyes' : 'behind'; prefs.view = view; savePrefs(); hud(); if (view === 'behind') snapCam(); }
 $('b-view').onclick = toggleView; $('b-home').onclick = () => go({ to: 9 }); $('b-market').onclick = () => go({ to: 'market' });
 $('b-bag').onclick = () => openPanel(bagPanel); $('b-deed').onclick = () => openPanel(deedsPanel); $('b-test').onclick = () => openPanel(testPanel);
-$('b-deco').onclick = () => { if (deco) stopDeco(); else openPanel(bagPanel); }; $('b-rot').onclick = () => { if (deco) deco.rot = (deco.rot + 1) % 4; };
+$('b-deco').onclick = () => { if (deco) stopDeco(); else openPanel(bagPanel); }; $('b-rot').onclick = () => { if (deco) deco.rot = (deco.rot + 1) % 4; if (edit && edit.item) edit.rot = (edit.rot + 1) % 4; };
+$('b-edit').onclick = () => { if (edit) stopEdit(); else startEdit(); };
 $('b-homes').onclick = () => $('homes').classList.toggle('open');
 HOMES.forEach(h => { const b = document.createElement('button'); b.innerHTML = `<b>${h.label[0]}</b><span>${h.label[1]}</span>`;
   b.onclick = () => { $('homes').classList.remove('open'); indoors = false; const Q = window.__PLOTS[h.plot], s = Q.loc(.8, 9.8), t = Q.loc(0, -1); g.place(s[0], s[1], Math.atan2(-(t[0] - s[0]), -(t[1] - s[1])), .05); snapCam(); };
   $('homes').appendChild(b); });
 
 // handy for checking the build from the browser console
-window.__test = { store, goIn, goOut, go, act, openPanel, closePanel, bagPanel, shopPanel, stallPanel, landPanel, boardPanel, startDeco, lands, market, get action() { return action && action.text; }, get V() { return V; } };
+window.__test = { store, goIn, goOut, go, act, openPanel, closePanel, bagPanel, shopPanel, stallPanel, landPanel, boardPanel, startDeco, startEdit, stopEdit, get edit() { return edit; }, lands, market, get action() { return action && action.text; }, get V() { return V; } };
 
 // ---------- start: new deed, or carry on ----------
 function begin() {

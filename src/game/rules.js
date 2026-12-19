@@ -1,6 +1,6 @@
 // Pure game rules: how crops grow, when trees are ready, what the market pays. No DOM, no 3D, no storage,
 // so the same file can run in the browser now and in Cloud Functions later.
-import { CROPS, SAPLINGS, WILT_AFTER, DRY_RATE, DAY } from './catalog.js';
+import { CROPS, SAPLINGS, WILT_AFTER, DRY_RATE, DAY, OUTDOOR, TREE_SIZE, PLOT_GEO, keepClear } from './catalog.js';
 
 // game seconds that pass in `ms` real milliseconds
 export const gameSecs = (db, ms) => Math.max(0, ms) / 1000 * db.meta.scale;
@@ -38,3 +38,19 @@ export const storePrice = (crop, buysAt) => Math.max(1, Math.floor(CROPS[crop].b
 
 // How many villagers stop at a stall slot per game hour, given its price against the market price.
 export function buyerRate(price, market, perHour) { return perHour * Math.exp(-3.2 * (price / market - 1)); }
+
+// ----- placing things on your land -----
+// The ground an item covers: a rectangle in plot coordinates (rot 1 and 3 turn it a quarter).
+export function footprint(type, kind, x, z, rot) {
+  const f = type === 'tree' ? TREE_SIZE : OUTDOOR[kind]; const turn = rot % 2 === 1, w = turn ? f.d : f.w, d = turn ? f.w : f.d;
+  return { x0: x - w / 2, x1: x + w / 2, z0: z - d / 2, z1: z + d / 2 };
+}
+const overlap = (a, b, gap = 0) => a.x0 < b.x1 + gap && b.x0 < a.x1 + gap && a.z0 < b.z1 + gap && b.z0 < a.z1 + gap;
+// Why an item cannot go at (x, z) on a plot, or null if it can. items: what is there already; skip: an item id to ignore.
+export function placeProblem(plotId, type, kind, x, z, rot, items, skip) {
+  const r = footprint(type, kind, x, z, rot), G = PLOT_GEO;
+  if (r.x0 < -G.fx + G.margin || r.x1 > G.fx - G.margin || r.z0 < -G.fz + G.margin || r.z1 > G.fz - G.margin) return 'Too close to the fence.';
+  for (const k of keepClear(plotId)) if (overlap(r, k)) return `Keep ${k.why} clear.`;
+  for (const it of items) if (it.id !== skip && overlap(r, footprint(it.type, it.kind, it.x, it.z, it.rot), .12)) return 'Something is already there.';
+  return null;
+}

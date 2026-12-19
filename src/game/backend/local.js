@@ -1,6 +1,6 @@
 // The "server" for the test build: runs the real game actions in the browser and saves the whole
 // world in localStorage. backend/firebase.js will offer the same two calls, so the page never changes.
-import { ACTIONS, GameError, emptyDB, tick, view } from '../actions.js';
+import { ACTIONS, GameError, emptyDB, migrate, tick, view } from '../actions.js';
 import { TEST_SPEED } from '../catalog.js';
 
 const KEY = 'otaga-meadows-world-1';
@@ -8,7 +8,8 @@ const KEY = 'otaga-meadows-world-1';
 export function createLocalBackend({ scale = TEST_SPEED, storage = globalThis.localStorage } = {}) {
   let db;
   try { db = JSON.parse(storage.getItem(KEY)); } catch (e) { db = null; }
-  if (!db || !db.meta || db.meta.version !== 1) db = emptyDB(scale);
+  if (db && db.meta) migrate(db);
+  if (!db || !db.meta || db.meta.version !== 2) db = emptyDB(scale);
   const now = () => Date.now() + db.meta.offset;
   const save = () => { try { storage.setItem(KEY, JSON.stringify(db)); } catch (e) { /* storage full or blocked */ } };
   return {

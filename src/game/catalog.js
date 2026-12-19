@@ -40,41 +40,68 @@ export const FURNITURE = {
   koto: { name: 'Koto (harp)', price: 800, r: .4 },
 };
 
-// Item ids: crops by their own id, 'seed:<crop>', 'sapling:<kind>', 'f:<furniture>'.
+// Things for your land, sold at Home & garden. You place them anywhere on your plot and can pick them up again.
+// w x d: footprint in metres (turned with the item); solid: you cannot walk through it.
+export const OUTDOOR = {
+  bed: { name: 'Garden bed', price: 40, w: 1.2, d: 2.6 },
+  barrel: { name: 'Water barrel', price: 60, w: .7, d: .7, solid: true },
+  hydrangea: { name: 'Hydrangea bush', price: 70, w: .9, d: .9, solid: true },
+  scarecrow: { name: 'Scarecrow', price: 80, w: .7, d: .5, solid: true },
+  planter: { name: 'Bamboo planter', price: 90, w: .6, d: .6, solid: true },
+  bench: { name: 'Wooden bench', price: 120, w: 1.6, d: .5, solid: true },
+  basin: { name: 'Stone water basin', price: 260, w: .9, d: .9, solid: true },
+  lantern: { name: 'Stone lantern', price: 350, w: .7, d: .7, solid: true },
+};
+export const TREE_SIZE = { w: 1.2, d: 1.2 };   // room a tree needs on the ground
+
+// Item ids: crops by their own id, 'seed:<crop>', 'sapling:<kind>', 'f:<furniture>', 'o:<outdoor>'.
 export function itemInfo(id) {
   const [k, v] = id.includes(':') ? id.split(':') : ['crop', id];
   if (k === 'crop') return { kind: 'crop', name: CROPS[v].name, base: CROPS[v].base };
   if (k === 'seed') return { kind: 'seed', name: CROPS[v].seedName, price: CROPS[v].seed };
   if (k === 'sapling') return { kind: 'sapling', name: SAPLINGS[v].name, price: SAPLINGS[v].price };
   if (k === 'f') return { kind: 'furniture', name: FURNITURE[v].name, price: FURNITURE[v].price };
+  if (k === 'o') return { kind: 'outdoor', name: OUTDOOR[v].name, price: OUTDOOR[v].price };
   return { kind: '?', name: id };
 }
 
 // Shops in the market. The general store buys crops at a fixed floor price (always below the market).
 export const SHOPS = {
   general: { name: 'General store', sells: [...Object.keys(CROPS).map(c => 'seed:' + c), ...Object.keys(SAPLINGS).map(k => 'sapling:' + k)], buysAt: .7 },
-  home: { name: 'Home goods', sells: Object.keys(FURNITURE).map(f => 'f:' + f) },
+  home: { name: 'Home & garden', sells: [...Object.keys(FURNITURE).map(f => 'f:' + f), ...Object.keys(OUTDOOR).map(o => 'o:' + o)] },
 };
 export const SELL_LIMIT = 300;            // most crops one player can sell to the store per game day
 
-// Land. Plot ids are the engine's plot numbers. Each must touch land you own.
+// Land. Plot ids are the engine's plot numbers. Each must touch land you own. Plot 13 is on the -x side of
+// Plot 12 and Plot 14 on the +x side (the engine lays them out that way); mirror flips Plot 14's starting layout
+// so its beds are on the far side and the open ground is next to your first plot. shared: the sides (x sign) that
+// touch another plot, where a way through is kept clear.
 export const LAND = {
-  9: { label: 'Plot 12', district: 'Sakura Hill', price: 0, layout: 'starter' },
-  10: { label: 'Plot 13', district: 'Sakura Hill', price: 2000, needs: 9, layout: 'field' },
-  11: { label: 'Plot 14', district: 'Sakura Hill', price: 2500, needs: 9, layout: 'field' },
+  9: { label: 'Plot 12', district: 'Sakura Hill', price: 0, layout: 'starter', shared: [-1, 1] },
+  10: { label: 'Plot 13', district: 'Sakura Hill', price: 2000, needs: 9, layout: 'field', shared: [1] },
+  11: { label: 'Plot 14', district: 'Sakura Hill', price: 2500, needs: 9, layout: 'field', shared: [-1], mirror: true },
 };
-// Bed and tree-spot layouts in plot coordinates (metres; gate at +z). Starter: hut at the back, 6 beds, 3 trees.
+// Plot shape in plot coordinates (metres; gate at +z): fence half-width and half-depth, the hut on the starter plot,
+// and the ground that must stay clear (the hut and its gravel, the path from the gate, the gaps between plots).
+export const PLOT_GEO = { fx: 8, fz: 7, hutZ: -3.6, margin: .35 };
+export function keepClear(plotId) {
+  const L = LAND[plotId], hut = LAYOUTS[L.layout].hut;
+  return [
+    ...(hut ? [{ x0: -3.1, x1: 3.1, z0: -7, z1: .1, why: 'the hut and its gravel' }] : []),
+    { x0: -1, x1: 1, z0: hut ? .1 : -6, z1: 7, why: 'the path to the gate' },
+    ...L.shared.map(sx => ({ x0: sx < 0 ? -8 : 6.7, x1: sx < 0 ? -6.7 : 8, z0: -3, z1: 0, why: 'the way through to the next plot' })),
+  ];
+}
+// What each plot starts with. Everything except the hut can be picked up and moved.
+// type: bed | tree | deco; kind: the outdoor item or tree species.
+const beds = (xs, zs) => xs.flatMap(x => zs.map(z => ({ type: 'bed', kind: 'bed', x, z, rot: 0 })));
 export const LAYOUTS = {
-  starter: {
-    hut: true,
-    beds: [-6.4, -4.6, -2.8].flatMap(x => [1.9, 5.1].map(z => ({ x, z, w: 1.2, d: 2.6 }))),
-    trees: [{ x: 3.6, z: 1.6, kind: 'sakura' }, { x: 6.4, z: 2.8, kind: 'maple' }, { x: 4.6, z: 5.3, kind: 'pine' }],
-  },
-  field: {
-    hut: false,
-    beds: [-6.6, -4.8, -3.0].flatMap(x => [-4.6, -1.4, 1.8, 5.0].map(z => ({ x, z, w: 1.2, d: 2.6 }))),
-    trees: [{ x: 3.2, z: -4.2 }, { x: 6.2, z: -3.6 }, { x: 3.6, z: 1.2 }, { x: 6.4, z: 2.4 }],
-  },
+  starter: { hut: true, items: [
+    ...beds([-6.4, -4.6, -2.8], [1.9, 5.1]),
+    { type: 'tree', kind: 'sakura', x: 3.6, z: 1.6, rot: 0, grown: true }, { type: 'tree', kind: 'maple', x: 6.2, z: 3.2, rot: 0, grown: true }, { type: 'tree', kind: 'pine', x: 4.4, z: 5.3, rot: 0, grown: true },
+    { type: 'deco', kind: 'barrel', x: -1.6, z: 3.4, rot: 0 }, { type: 'deco', kind: 'bench', x: 5.6, z: -5.8, rot: 0 }, { type: 'deco', kind: 'lantern', x: 6.6, z: -4.4, rot: 0 },
+  ] },
+  field: { hut: false, items: [...beds([-6.6, -4.8, -3.0], [-4.6, -1.4, 1.8, 5.0]), { type: 'deco', kind: 'barrel', x: -1.6, z: 0, rot: 0 }] },
 };
 
 // The market: stalls along the back of the street. One is for sale; villagers own the rest.

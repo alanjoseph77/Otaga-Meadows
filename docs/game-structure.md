@@ -22,13 +22,13 @@ The page only calls `store.act('sell', { item: 'daikon', qty: 6 })` and redraws 
 |---|---|
 | `players/{uid}` | name, look, coins, plots owned, stall, deeds, crops sold to the store today |
 | `inventory/{uid}` | bag: `{ 'seed:daikon': 3, daikon: 6, 'f:bonsai': 1, ... }` |
-| `plots/{id}` | owner, beds `[{ crop, at, wateredAt }]`, trees `[{ kind, at }]` |
+| `plots/{id}` | owner, items `[{ id, type: bed/tree/deco, kind, x, z, rot, crop?: { crop, at, wateredAt }, at? }]` (everything on the land except the hut) |
 | `homes/{uid}` | placed furniture `[{ id, item, x, z, rot }]` |
 | `deeds/{no}` | uid, plot, name, signedAt, terms version |
 | `market/state` | price pressure per crop, stalls `{ owner, slots, till }` |
 | `trades/{id}` | log of every sale (store and stall) |
 
-Item ids: a crop by its own id (`daikon`), `seed:<crop>`, `sapling:<tree>`, `f:<furniture>`.
+Item ids: a crop by its own id (`daikon`), `seed:<crop>`, `sapling:<tree>`, `f:<furniture>`, `o:<outdoor>` (garden bed, lantern, bench...).
 
 ## Actions → Cloud Functions
 
@@ -37,9 +37,9 @@ Each action becomes one callable Cloud Function running the same code in a Fires
 | Action | Does |
 |---|---|
 | `claim` | Sign the deed: free starter plot, 200 coins, a few seeds |
-| `plant`, `water`, `harvest` | Farming. Dry beds grow at half speed; ripe crops wilt after a game day |
-| `plantTree` | Sapling on a tree spot; a grown tree after a game day |
-| `buy` | Seeds and saplings (general store), furniture (home goods) |
+| `plant`, `water`, `harvest` | Farming, by bed id. Dry beds grow at half speed; ripe crops wilt after a game day |
+| `placeOut`, `removeOut` | Put a garden bed, a tree (sapling) or a garden thing anywhere free on your land; pick it up again into your bag (a tree comes back as a sapling; a bed only when nothing is growing). `placeProblem` in rules.js checks the spot (fence, hut, path, way through, other things) on both sides |
+| `buy` | Seeds and saplings (general store), furniture and garden things (Home & garden) |
 | `sell` | To the general store, at once, at 70% of the fair price; 300 a day |
 | `buyPlot` | Land that touches yours, with a new deed (Plot 13: 2,000; Plot 14: 2,500) |
 | `buyStall`, `list`, `unlist`, `collect` | Your market stall: set your own price; villagers buy over time; 5% fee |

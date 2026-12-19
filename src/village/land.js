@@ -1,12 +1,15 @@
 // A 16 m x 14 m plot of land (engine plots 9, 10 and 11). Owned land gets a bamboo fence with a gate,
-// gravel, short grass, crop beds and tree spots (the starter plot also has the hut). Land for sale is
+// gravel, short grass and the hut on the starter plot; everything else on it (garden beds, trees, lanterns,
+// benches...) is an item from the game that you can pick up and put down anywhere free. Land for sale is
 // wild grass with corner stakes, a rope and a sign. The 3D only shows the game's state: update(viewPlot).
 // The three plots stand in one straight row (plot 9 in the middle) and share fence lines: plot 9 always
 // draws both side fences, its neighbours never draw the side they share with it. When you own a neighbour,
 // plot 9 opens a gap in that side so your land is one walk-through farm (setOpen).
 import { makeHouse } from './houses.js';
-import { LAYOUTS, LAND, CROPS } from '../game/catalog.js';
+import { LAYOUTS, LAND, OUTDOOR } from '../game/catalog.js';
+import { footprint } from '../game/rules.js';
 import { cropGeometry, cropMaterials } from './crops.js';
+import { makeOutdoor, makeSapling } from './outdoor.js';
 
 export const FX = 8, FZ = 7;                     // fence half-width and half-depth
 export const HUT_Z = -3.6;                       // where the hut stands on the starter plot
@@ -48,7 +51,7 @@ export function buildLand(id) {
     while (k < N && tries++ < N * 4) { const x = (rnd() - .5) * FX * 2 * .98, z = (rnd() - .5) * FZ * 2 * .98; if (skip(x, z)) continue;
       const sc = .8 + rnd() * .7; q4.setFromAxisAngle(new T.Vector3(0, 1, 0), rnd() * 6.3); m4.compose(new T.Vector3(x, .03, z), q4, new T.Vector3(sc, sc * (.8 + rnd() * .5), sc));
       im.setMatrixAt(k, m4); im.setColorAt(k, tall ? cc.setRGB(.2 + rnd() * .08, .27 + rnd() * .08, .1 + rnd() * .04) : cc.setRGB(.13 + rnd() * .05, .25 + rnd() * .07, .1 + rnd() * .03)); k++; }
-    im.count = k; im.receiveShadow = true; parent.add(im); return im;
+    im.count = k; im.receiveShadow = true; parent.add(im); im.userData.base = [...Array(k)].map((_, i) => { const m = new T.Matrix4(); im.getMatrixAt(i, m); return m; }); return im;
   }
   // a sign on a post: a canvas sprite whose text can change
   function sign(parent, lx, lz) {
@@ -78,9 +81,9 @@ export function buildLand(id) {
   }
 
   // ---------- owned land ----------
-  const beside = Q.beside || 0, mx = beside > 0 ? -1 : 1;          // a plot on the +x side of plot 9 is laid out mirrored
-  const beds = layout.beds.map(b => ({ ...b, x: b.x * mx })), spots = layout.trees.map(t => ({ ...t, x: t.x * mx }));
+  const beside = Q.beside || 0;
   const shared = beside ? (beside < 0 ? 1 : -1) : 0;                  // the side (x sign) this plot shares with plot 9
+  let itemsG = null, grassIM = null;
   function buildOwned() {
     owned = new T.Group(); g.add(owned);
     const pz0 = layout.hut ? HUT_Z + 3.7 : -FZ + 1;
@@ -88,8 +91,9 @@ export function buildLand(id) {
     if (layout.hut) plane(6.2, 6.6, 0, .07, HUT_Z + .4, mats.gravel, 3.5, 3.5, owned);
     plane(1.7, FZ - pz0, 0, .075, (pz0 + FZ) / 2, mats.gravel, .8, (FZ - pz0) / 2.4, owned);
     for (let z = pz0 + .3; z < FZ - .2; z += .62) { const st = add(new T.CylinderGeometry(.36, .38, .08, 9), mats.stone, (rnd() - .5) * .14, .1, z, owned); st.scale.set(1.15, 1, .78); st.rotation.y = rnd(); }
-    grass(owned, 11000, false, (x, z) => (layout.hut && Math.abs(x) < 3.3 && z > HUT_Z - 2.9 && z < HUT_Z + 3.7) || (Math.abs(x) < 1 && z > pz0 - .2) ||
-      beds.some(bd => Math.abs(x - bd.x) < bd.w / 2 + .15 && Math.abs(z - bd.z) < bd.d / 2 + .15) || spots.some(t => Math.hypot(x - t.x, z - t.z) < .5));
+    // short grass everywhere else; blades under things you put down are hidden (hideGrass)
+    grassIM = grass(owned, 11000, false, (x, z) => (layout.hut && Math.abs(x) < 3.3 && z > HUT_Z - 2.9 && z < HUT_Z + 3.7) || (Math.abs(x) < 1 && z > pz0 - .2));
+    grassIM.userData.pos = grassIM.userData.base.map(m => [m.elements[12], m.elements[14]]);
     // bamboo fence (yotsume-gaki) with a gap for the gate
     const run = (x0, z0, x1, z1) => { const len = Math.hypot(x1 - x0, z1 - z0), ang = Math.atan2(x1 - x0, z1 - z0), n = Math.max(1, Math.round(len / 1.75));
       for (let k = 0; k <= n; k++) { const t = k / n; add(new T.CylinderGeometry(.055, .06, 1.05, 8), mats.bamboo, x0 + (x1 - x0) * t, .52, z0 + (z1 - z0) * t, owned); }
@@ -104,56 +108,71 @@ export function buildLand(id) {
     [-1.15, 1.15].forEach(x => { box(.16, 1.7, .16, x, .85, FZ, mats.post, owned); box(.3, .16, .3, x, .08, FZ, mats.stone, owned); });
     box(2.7, .12, .14, 0, 1.62, FZ, mats.post, owned); box(2.9, .08, .5, 0, 1.78, FZ, mats.roof, owned);
     setSign = sign(owned, -2.55, FZ + .4);
-    // the hut, a bench and a stone lantern (starter plot only)
-    if (layout.hut) { const hut = makeHouse(T, 'hut', {}); hut.position.set(0, 0, HUT_Z); owned.add(hut);
-      box(1.6, .08, .45, 5.8, .45, -5.6, mats.wood, owned); [-1, 1].forEach(s => box(.1, .42, .4, 5.8 + s * .65, .21, -5.6, mats.wood, owned));
-      box(.5, .25, .5, 6.6, .12, -3.9, mats.stone, owned); box(.16, .7, .16, 6.6, .6, -3.9, mats.stone, owned); box(.42, .38, .42, 6.6, 1.12, -3.9, mats.lampLit, owned); box(.62, .1, .62, 6.6, 1.36, -3.9, mats.stone, owned); }
-    // a water barrel with a ladle by the beds
-    const bx = (layout.hut ? -1.6 : -1.4) * mx, bz = layout.hut ? 3.4 : 0;
-    add(new T.CylinderGeometry(.32, .28, .62, 14), mats.wood, bx, .31, bz, owned); add(new T.CircleGeometry(.29, 14), M('#1a2a3a', { roughness: .15, metalness: .2 }), bx, .58, bz, owned).rotation.x = -Math.PI / 2;
-    [.12, .5].forEach(y => add(new T.TorusGeometry(.31, .015, 4, 18), mats.knot, bx, y, bz, owned).rotation.x = Math.PI / 2);
-    // crop beds: soil with a wooden edge; the soil darkens when watered; the crop mesh is swapped as it grows
-    const cm = cropMaterials(T), halo = window.__haloTex;
-    beds.forEach(bd => {
-      bd.soil = M('#ffffff', { map: mats.soilTex, roughness: 1 }); box(bd.w, .14, bd.d, bd.x, .1, bd.z, bd.soil, owned);
-      [[bd.w + .1, .16, .08, 0, -bd.d / 2 - .04], [bd.w + .1, .16, .08, 0, bd.d / 2 + .04], [.08, .16, bd.d + .1, -bd.w / 2 - .04, 0], [.08, .16, bd.d + .1, bd.w / 2 + .04, 0]].forEach(([w, h, d, x, z]) => box(w, h, d, bd.x + x, .12, bd.z + z, mats.edge, owned));
-      for (let r = 0; r < 2; r++) box(.4, .05, bd.d - .2, bd.x - .3 + r * .6, .19, bd.z, bd.soil, owned);
-      bd.leaf = new T.Mesh(undefined, cm.leaf); bd.fruit = new T.Mesh(undefined, cm.fruit);
-      [bd.leaf, bd.fruit].forEach(m => { m.position.set(bd.x, .21, bd.z); m.castShadow = m.receiveShadow = true; m.visible = false; owned.add(m); });
-      bd.glow = new T.Sprite(new T.SpriteMaterial({ map: halo, color: '#ffd66b', blending: T.AdditiveBlending, depthWrite: false, transparent: true, opacity: .8 }));
-      bd.glow.scale.set(.8, .8, 1); bd.glow.position.set(bd.x, 1.1, bd.z); bd.glow.visible = false; owned.add(bd.glow); bd.shown = null;
-    });
-    // tree spots: a ring of stones when empty; a tree from the garden's own kit when planted
-    // an empty tree spot: a round of dug soil with a bamboo stake, ready for a sapling
-    const dug = M('#ffffff', { map: mats.soilTex, roughness: 1 });
-    spots.forEach(t => { t.ring = new T.Group(); owned.add(t.ring); const d = add(new T.CylinderGeometry(.55, .62, .08, 20), dug, t.x, .03, t.z, t.ring); d.castShadow = false;
-      add(new T.CylinderGeometry(.018, .022, .9, 6), mats.bamboo, t.x + .12, .45, t.z - .05, t.ring); add(new T.TorusGeometry(.03, .008, 4, 10), mats.rope, t.x + .12, .62, t.z - .05, t.ring).rotation.x = Math.PI / 2;
-      t.tree = new T.Group(); S.add(t.tree); t.shown = null; t.blocked = false; });
+    if (layout.hut) { const hut = makeHouse(T, 'hut', {}); hut.position.set(0, 0, HUT_Z); owned.add(hut); }
+    itemsG = new T.Group(); owned.add(itemsG);
     // walls you cannot walk through: the fence (gate left open) and the hut
     for (let x = -FX; x <= FX + .01; x += .45) { blockAt(x, -FZ, .25); if (Math.abs(x) > 1.2) blockAt(x, FZ, .25); }
     for (let z = -FZ; z <= FZ + .01; z += .45) [-1, 1].forEach(sx => { if (sx !== shared) blockAt(sx * FX, z, .25); });
-    if (layout.hut) { for (let x = -2.1; x <= 2.11; x += .5) { blockAt(x, HUT_Z - 2, .45); blockAt(x, HUT_Z + 2.3, .45); } for (let z = HUT_Z - 2; z <= HUT_Z + 2.31; z += .5) { blockAt(-2.1, z, .45); blockAt(2.1, z, .45); }
-      blockAt(5.8, -5.6, .5); blockAt(6.6, -3.9, .3); }
-    blockAt(bx, bz, .4);
+    if (layout.hut) { for (let x = -2.1; x <= 2.11; x += .5) { blockAt(x, HUT_Z - 2, .45); blockAt(x, HUT_Z + 2.3, .45); } for (let z = HUT_Z - 2; z <= HUT_Z + 2.31; z += .5) { blockAt(-2.1, z, .45); blockAt(2.1, z, .45); } }
   }
 
-  function showBed(bd, st, crop) {
-    const key = st && st.stage >= 0 ? crop + st.stage : '';
-    bd.soil.color.set(st && st.watered && st.stage < 2 ? '#7a6a62' : '#ffffff');
-    if (bd.shown === key) return; bd.shown = key;
-    if (!key) { bd.leaf.visible = bd.fruit.visible = bd.glow.visible = false; return; }
-    const geo = cropGeometry(T, crop, st.stage);
-    bd.leaf.geometry = geo.leaf; bd.leaf.visible = true; bd.fruit.visible = !!geo.fruit; if (geo.fruit) bd.fruit.geometry = geo.fruit;
-    bd.glow.visible = st.stage === 2; bd.glow.material.color.set(st.stage === 2 ? '#ffd66b' : '#ff8a6b');
+  // ---------- the things on your land: one 3D object per game item, kept in step with the view ----------
+  const objs = new Map(); let items = [];
+  const cm = cropMaterials(T), halo = window.__haloTex, zero = new T.Matrix4().makeScale(0, 0, 0);
+  // solid things get a row of round walls along their length; we remember them to take them away again
+  function wallsFor(it) { const f = footprint(it.type, it.kind, it.x, it.z, it.rot), w = f.x1 - f.x0, d = f.z1 - f.z0, r = Math.min(w, d) / 2, long = Math.max(w, d), n = Math.max(1, Math.round(long / (2 * r))), out = [];
+    for (let k = 0; k < n; k++) { const t = n === 1 ? .5 : (k + .5) / n, lx = w >= d ? f.x0 + w * t : it.x, lz = w >= d ? it.z : f.z0 + d * t, wp = world(lx, lz); window.__block(wp[0], wp[1], r); out.push(wp); } return out; }
+  function makeObj(it) {
+    const o = { key: [it.type, it.kind, it.x, it.z, it.rot].join(), walls: [] };
+    if (it.type === 'tree') { o.grp = new T.Group(); S.add(o.grp); o.shown = null; return o; }
+    o.grp = makeOutdoor(T, it.kind); o.grp.position.set(it.x, 0, it.z); o.grp.rotation.y = it.rot * Math.PI / 2; itemsG.add(o.grp);
+    if (it.type === 'bed') { o.soil = o.grp.userData.soil; o.leaf = new T.Mesh(undefined, cm.leaf); o.fruit = new T.Mesh(undefined, cm.fruit);
+      [o.leaf, o.fruit].forEach(m => { m.position.y = .21; m.castShadow = m.receiveShadow = true; m.visible = false; o.grp.add(m); });
+      o.glow = new T.Sprite(new T.SpriteMaterial({ map: halo, color: '#ffd66b', blending: T.AdditiveBlending, depthWrite: false, transparent: true, opacity: .8 })); o.glow.scale.set(.8, .8, 1); o.glow.position.y = 1.1; o.glow.visible = false; o.grp.add(o.glow); o.shown = null; }
+    else if (OUTDOOR[it.kind].solid) o.walls = wallsFor(it);
+    return o;
   }
-  function showTree(t, st) {
-    const key = st && st.stage >= 0 ? st.kind + st.stage : '';
-    if (t.shown === key) return; t.shown = key; t.ring.visible = !key;
-    t.tree.children.slice().forEach(m => { t.tree.remove(m); m.geometry && m.geometry.dispose(); });
-    if (!key || !window.__KIT) return;
-    const w = world(t.x, t.z), sc = TREE_SIZE[st.kind] * (st.stage ? 1 : .32);
-    const out = window.__KIT.plant([{ kind: st.kind, x: w[0], y: g.position.y - .05, z: w[1], s: sc, rot: t.x * 1.3, seed: 700 + Math.round(t.x * 10 + t.z * 3) }], t.tree);
-    if (!t.blocked) { t.blocked = true; out.forEach(cc => window.__block(cc[0], cc[1], Math.max(.3, cc[2]))); }
+  function dropObj(id) { const o = objs.get(id); if (!o) return; objs.delete(id);
+    o.grp.parent && o.grp.parent.remove(o.grp); o.grp.traverse(m => { if (m.isMesh && m.geometry && !(m === o.leaf || m === o.fruit)) m.geometry.dispose(); });
+    o.walls.forEach(([x, z]) => window.__unblock(x, z, .02)); }
+  function showBed(o, st) {
+    const key = st && st.stage >= 0 ? st.crop + st.stage : '';
+    o.soil.color.set(st && st.watered && st.stage < 2 ? '#7a6a62' : '#ffffff');
+    if (o.shown === key) return; o.shown = key;
+    if (!key) { o.leaf.visible = o.fruit.visible = o.glow.visible = false; return; }
+    const geo = cropGeometry(T, st.crop, st.stage);
+    o.leaf.geometry = geo.leaf; o.leaf.visible = true; o.fruit.visible = !!geo.fruit; if (geo.fruit) o.fruit.geometry = geo.fruit;
+    o.glow.visible = st.stage === 2;
+  }
+  function showTree(o, it) {
+    const st = it.tree, key = st.kind + st.stage; if (o.shown === key) return; o.shown = key;
+    o.grp.children.slice().forEach(m => { o.grp.remove(m); m.geometry && m.geometry.dispose(); });
+    o.walls.forEach(([x, z]) => window.__unblock(x, z, .02)); o.walls = [];
+    if (!window.__KIT) return;
+    const w = world(it.x, it.z), sc = TREE_SIZE[st.kind] * (st.stage ? 1 : .32);
+    const out = window.__KIT.plant([{ kind: st.kind, x: w[0], y: g.position.y - .05, z: w[1], s: sc, rot: it.x * 1.3, seed: 700 + Math.round(it.x * 10 + it.z * 3) }], o.grp);
+    out.forEach(cc => { window.__block(cc[0], cc[1], Math.max(.3, cc[2])); o.walls.push([cc[0], cc[1]]); });
+  }
+  function hideGrass() { if (!grassIM) return; const fs = items.map(it => footprint(it.type, it.kind, it.x, it.z, it.rot)), P = grassIM.userData.pos, B = grassIM.userData.base;
+    for (let k = 0; k < P.length; k++) { const [x, z] = P[k], under = fs.some(f => x > f.x0 - .08 && x < f.x1 + .08 && z > f.z0 - .08 && z < f.z1 + .08); grassIM.setMatrixAt(k, under ? zero : B[k]); }
+    grassIM.instanceMatrix.needsUpdate = true; }
+  function syncItems(list) {
+    items = list; let changed = false; const seen = new Set();
+    for (const it of list) { seen.add(it.id); let o = objs.get(it.id); const key = [it.type, it.kind, it.x, it.z, it.rot].join();
+      if (o && o.key !== key) { dropObj(it.id); o = null; }
+      if (!o) { o = makeObj(it); objs.set(it.id, o); changed = true; }
+      if (it.type === 'bed') showBed(o, it.crop); if (it.type === 'tree') showTree(o, it); }
+    for (const id of [...objs.keys()]) if (!seen.has(id)) { dropObj(id); changed = true; }
+    if (changed) hideGrass();
+  }
+
+  // the see-through preview while you choose where to put something
+  let ghost = null;
+  function setGhost(type, kind) {
+    if (ghost) { itemsG.remove(ghost); ghost = null; } if (!type) return null;
+    ghost = type === 'tree' ? makeSapling(T) : makeOutdoor(T, kind);
+    ghost.traverse(o => { if (o.isMesh) { o.material = o.material.clone(); o.material.transparent = true; o.material.opacity = .55; o.material.depthWrite = false; o.castShadow = false; } });
+    itemsG.add(ghost); return { move(x, z, rot, ok) { ghost.position.set(x, .02, z); ghost.rotation.y = rot * Math.PI / 2; ghost.traverse(o => { if (o.isMesh && o.material.emissive) o.material.emissive.set(ok ? '#0a3010' : '#801010'); }); } };
   }
 
   // plot 9 only: open or close the gap in a side fence (sx = -1 or 1)
@@ -177,9 +196,8 @@ export function buildLand(id) {
     if (own !== isOwned) { isOwned = own;
       if (own) { if (wild) { g.remove(wild); wild = null; } buildOwned(); } else buildWild(); }
     if (own) {
-      setSign(`${L.label.toUpperCase()} · ${L.district.toUpperCase()}`, `${vp.ownerName || 'Someone'}'s land`, `16 m × 14 m · ${layout.hut ? 'small hut · ' : ''}${beds.length} beds`, true);
-      beds.forEach((bd, i) => { const b = vp.beds[i]; showBed(bd, b, b && b.crop); });
-      spots.forEach((t, i) => showTree(t, vp.trees[i]));
+      setSign(`${L.label.toUpperCase()} · ${L.district.toUpperCase()}`, `${vp.ownerName || 'Someone'}'s land`, `16 m × 14 m · ${layout.hut ? 'small hut · ' : ''}${(vp.items || []).filter(i => i.type === 'bed').length} beds`, true);
+      syncItems(vp.items || []);
     } else if (!L.price) setSign(`${L.label.toUpperCase()} · ${L.district.toUpperCase()}`, 'Free plot', 'claim it with a land deed', false);
     else setSign(`FOR SALE · ${L.label.toUpperCase()}`, `${L.price.toLocaleString()} coins`, '16 m × 14 m · walk up and press E', false);
   }
@@ -189,10 +207,9 @@ export function buildLand(id) {
     if (!isOwned) return Math.abs(lx) < FX + 1 && lz > FZ - 1.5 && lz < FZ + 2.5 && Math.abs(lx) < 2.5 ? { type: 'sale' } : null;
     if (layout.hut && Math.hypot(lx - ENTRY[0], lz - ENTRY[1]) < 1.3) return { type: 'door' };
     let best = null, bd = .8;
-    beds.forEach((b, i) => { const d = Math.hypot(Math.max(0, Math.abs(lx - b.x) - b.w / 2), Math.max(0, Math.abs(lz - b.z) - b.d / 2)); if (d < bd) { bd = d; best = { type: 'bed', i }; } });
-    spots.forEach((t, i) => { const d = Math.hypot(lx - t.x, lz - t.z) - .5; if (d < bd) { bd = d; best = { type: 'tree', i }; } });
+    items.forEach(it => { const f = footprint(it.type, it.kind, it.x, it.z, it.rot), d = Math.hypot(Math.max(0, f.x0 - lx, lx - f.x1), Math.max(0, f.z0 - lz, lz - f.z1)); if (d < bd) { bd = d; best = { type: it.type, id: it.id, item: it }; } });
     return best;
   }
   const inside = (x, z, m = 0) => { const [lx, lz] = local(x, z); return Math.abs(lx) < FX + m && Math.abs(lz) < FZ + m; };
-  return { id, group: g, label: L.label, layout, beds, spots, local, world, ry: Q.ry, beside, update, near, inside, setOpen, get owned() { return isOwned; } };
+  return { id, group: g, label: L.label, layout, local, world, ry: Q.ry, beside, update, near, inside, setOpen, setGhost, get items() { return items; }, get owned() { return isOwned; } };
 }

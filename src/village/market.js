@@ -38,7 +38,7 @@ export function buildMarket() {
       x.fillStyle = '#f4e6c0'; x.textAlign = 'center'; x.font = '700 50px Georgia,serif'; x.fillText(text, w / 2, 72); x.fillStyle = '#d8c090'; x.font = '400 28px sans-serif'; x.fillText(sub, w / 2, 122); });
     add(new T.PlaneGeometry(2.6, .8), M('#ffffff', { map: tx, emissive: '#ffffff', emissiveMap: tx, emissiveIntensity: .1 }), lx, 3.55, lz); };
   const shopA = makeHouse(T, 'machiya', {}); shopA.position.set(-8.2, 0, -1.2); g.add(shopA); banner('General store', 'seeds · saplings · we buy crops', -7.4, 3.05);
-  const shopB = makeHouse(T, 'machiya', {}); shopB.position.set(8.2, 0, -1.2); g.add(shopB); banner('Home goods', 'furniture for your home', 9.0, 3.05);
+  const shopB = makeHouse(T, 'machiya', {}); shopB.position.set(8.2, 0, -1.2); g.add(shopB); banner('Home & garden', 'furniture · garden things', 9.0, 3.05);
   [-8.2, 8.2].forEach(x => { for (let lx = -2.5; lx <= 2.51; lx += .6) blockAt(x + lx, 2.8, .4); for (let lz = -5.2; lz <= 2.8; lz += .6) { blockAt(x - 2.5, lz, .4); blockAt(x + 2.5, lz, .4); } });
   // goods outside the general store: seed sacks and potted saplings
   for (let i = 0; i < 3; i++) { const sk = add(new T.CylinderGeometry(.22, .28, .5, 10), straw, -10.2 + i * .5, .25, 3.5); sk.scale.z = .8; }
