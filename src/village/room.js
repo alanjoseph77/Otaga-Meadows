@@ -1,6 +1,9 @@
 // Inside the starter hut: one room, the same size as the hut outside (3.8 m x 3.6 m).
 // It stands far from the village (x = 300) so it loads like its own small scene, and is seen as a cut-away
 // (no ceiling, low front wall) from above, so the camera never fights the walls.
+// Furniture you buy at the home goods shop is placed here (setPlaced), with a see-through ghost while you choose a spot.
+import { makeFurniture } from './furniture.js';
+import { FURNITURE } from '../game/catalog.js';
 export const RX = 300, RZ = 0, FY = .5, RW = 3.8, RD = 3.6;
 export const SPOTS = {                     // things you can use, in room coordinates (x, z from the room centre)
   door: [0, RD / 2 - .35], futon: [-1.05, -.35], chest: [1.35, -1.25], deed: [0, -RD / 2 + .45],
@@ -61,8 +64,27 @@ export function buildRoom(deedCanvas) {
   // where you can stand, in world coordinates
   const inRoom = (x, z) => Math.abs(x - RX) < 30 && Math.abs(z - RZ) < 30;
   const blocks = [[cx, cz, .5], [.55, .35, .45], [1.45, 1.2, .2]];
+  let placed = [], placedKey = '';
+  const solid = () => blocks.concat(placed.filter(p => FURNITURE[p.item].r > 0).map(p => [p.x, p.z, FURNITURE[p.item].r]));
   const ok = (x, z) => { if (!inRoom(x, z)) return undefined; const lx = x - RX, lz = z - RZ;
-    if (Math.abs(lx) > RW / 2 - .3 || Math.abs(lz) > RD / 2 - .3) return false; return !blocks.some(([bx, bz, r]) => Math.hypot(lx - bx, lz - bz) < r + .2); };
+    if (Math.abs(lx) > RW / 2 - .3 || Math.abs(lz) > RD / 2 - .3) return false; return !solid().some(([bx, bz, r]) => Math.hypot(lx - bx, lz - bz) < r + .2); };
   const floorY = (x, z) => inRoom(x, z) ? FY : null;
-  return { group: g, ok, floorY, inRoom, refreshDeed() { deedTex.needsUpdate = true; } };
+
+  // furniture you own and have placed: [{ id, item, x, z, rot }] in room coordinates
+  const deco = new T.Group(); deco.position.y = FY; g.add(deco);
+  function setPlaced(list) { const key = JSON.stringify(list); if (key === placedKey) return; placedKey = key; placed = list;
+    deco.clear(); list.forEach(p => { const f = makeFurniture(T, p.item); f.position.set(p.x, 0, p.z); f.rotation.y = p.rot * Math.PI / 2; f.userData.id = p.id; deco.add(f); }); }
+  // the see-through preview while you choose where something goes
+  let ghost = null;
+  function setGhost(item) { if (ghost) { g.remove(ghost); ghost = null; } if (!item) return null;
+    ghost = makeFurniture(T, item); ghost.traverse(o => { if (o.isMesh) { o.material = o.material.clone(); o.material.transparent = true; o.material.opacity = .55; o.castShadow = false; } }); ghost.position.y = FY; g.add(ghost); return ghost; }
+  // can `item` stand at (lx, lz)? inside the room, clear of the futon, the fixed things and other furniture
+  function canPlace(item, lx, lz) { const r = FURNITURE[item].r;
+    if (Math.abs(lx) > 1.6 || Math.abs(lz) > 1.5 || Math.abs(lx) > RW / 2 - .15 - r || Math.abs(lz) > RD / 2 - .15 - r) return false;
+    if (r > 0 && Math.abs(lx - fx) < .5 + r && Math.abs(lz - fz) < 1 + r) return false;
+    if (Math.hypot(lx - SPOTS.door[0], lz - SPOTS.door[1]) < .5 + r) return false;
+    return !solid().some(([bx, bz, br]) => Math.hypot(lx - bx, lz - bz) < br + r + .05); }
+  // the placed piece nearest to (lx, lz), within reach
+  function nearest(lx, lz) { let best = null, bd = .9; placed.forEach(p => { const d = Math.hypot(lx - p.x, lz - p.z); if (d < bd) { bd = d; best = p; } }); return best; }
+  return { group: g, ok, floorY, inRoom, setPlaced, setGhost, canPlace, nearest, refreshDeed() { deedTex.needsUpdate = true; } };
 }

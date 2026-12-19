@@ -113,6 +113,7 @@ One coin, earned only by playing. Coins must leave the game about as fast as the
 - **Real money (optional, later):** cosmetics only. Never converts to coins, land or real money; nothing bought helps you win.
 - **Land prices (first guesses):** district edge ~2,000; near district square ~4,000; next to centre/pond ~8,000 coins.
 - Watch after launch: total coins, average rice/tea price, coins earned per player per day.
+- **Built in the test build (numbers in `src/game/catalog.js`):** start with 200 coins and a few seeds. 5 crops (daikon, eggplant, strawberries, napa cabbage, sweet potatoes), each needs watering (dry soil grows at half speed) and wilts a game day after ripening. Sell to the general store at once at 70% of the fair price (300 a day), or from your own stall (1,500 once) at your own price: villagers buy faster when the price is near the market price, 5% fee. Market prices move a little each day and dip when a lot of one crop is sold. Spend on seeds (4–10), saplings (300–450), furniture (60–800), Plot 13 (2,000) and Plot 14 (2,500). How it is built: `docs/game-structure.md`.
 
 ## How it's built
 

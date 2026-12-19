@@ -149,19 +149,27 @@ var HU=(function(){var b=0,bd=1e9;for(var k=0;k<NS;k++)if(sx[k]<0&&Math.abs(sz[k
 
 var WATER=-.3;
 function shoreR(a){return 12.6+.9*Math.sin(2*a+.4)+.55*Math.sin(3*a+2.1)+.3*Math.sin(5*a+.9)}
-/* FLAT: the big starter plot's ground is levelled, easing back to the hills just outside its fence */
-var FLAT=null;
+/* FLATS: the player's land and the market have level ground, easing back to the hills just outside */
+var FLATS=[];
 function height(x,z){var r=Math.sqrt(x*x+z*z),a=Math.atan2(z,x),e=shoreR(a);
   var h=-1.35*(1-ss(e-2.2,e+1.1,r))+2.5*(1-ss(2.6,4.6,r))+.6*ss(45,54,r)*(.65+.35*Math.sin(a*5+1));
-  if(FLAT){var c=Math.cos(FLAT.ry),s2=Math.sin(FLAT.ry),dx=x-FLAT.x,dz=z-FLAT.z,lx=dx*c-dz*s2,lz=dx*s2+dz*c,k=1-ss(0,1.6,Math.max(Math.abs(lx)-FLAT.hw,Math.abs(lz)-FLAT.hd,0));if(k>0)h+=(FLAT.y-h)*k}
+  for(var fi=0;fi<FLATS.length;fi++){var F=FLATS[fi],c=Math.cos(F.ry),s2=Math.sin(F.ry),dx=x-F.x,dz=z-F.z,lx=dx*c-dz*s2,lz=dx*s2+dz*c,k=1-ss(0,1.6,Math.max(Math.abs(lx)-F.hw,Math.abs(lz)-F.hd,0));if(k>0)h+=(F.y-h)*k}
   return h}
 function bridgeY(x){return .3+1.35*Math.sin(Math.PI*(x-BX0)/(BX1-BX0))}
 STONES=[0.95,1.85,2.55,3.35,4.15,5.0,5.75].map(function(a){var r=shoreR(a)+1.7;return [Math.cos(a)*r,Math.sin(a)*r]}).filter(function(p){return !nearDeck(p[0],p[1],1)}).concat([[15.7,2.2],[15.7,-2.2]]);
-/* plot 9 is the player's own starter plot: 16 x 14 m inside the fence (the others are 10.4 x 9.1 m showcase plots) */
-var PLOTS=[.962,.008,.055,.102,.149,.196,.745,.792,.839,.57].map(function(u,i){var big=i===9,hw=big?8.3:5.3,hd=big?7.3:4.7,p=at(u),rr=Math.hypot(p.x,p.z),ox=p.x/rr,oz=p.z/rr,off=hd+3.3,cx=p.x+ox*off,cz=p.z+oz*off;
-  var ry=Math.atan2(-ox,-oz),loc=function(lx,lz){var c=Math.cos(ry),s2=Math.sin(ry);return [cx+lx*c+lz*s2,cz-lx*s2+lz*c]};var h=loc(0,-2.3);
-  return {i:i,x:cx,z:cz,ry:ry,loc:loc,hx:h[0],hz:h[1],big:big,hw:hw,hd:hd}});
-FLAT=(function(B){return {x:B.x,z:B.z,ry:B.ry,hw:B.hw,hd:B.hd,y:height(B.x,B.z)}})(PLOTS[9]);
+/* Plots beside the walk. 0-8: showcase homes (10.4 x 9.1 m). 9: the player's starter plot, 10-11: the land next to it for sale
+   (each 16 x 14 m inside the fence). 12: the market street, across the lane (inside the loop). Local +z always faces the path. */
+function plotAt(u,side,hw,hd){var p=at(u),rr=Math.hypot(p.x,p.z),ox=p.x/rr,oz=p.z/rr,off=(hd+3.3)*side,cx=p.x+ox*off,cz=p.z+oz*off;
+  var ry=side>0?Math.atan2(-ox,-oz):Math.atan2(ox,oz),loc=function(lx,lz){var c=Math.cos(ry),s2=Math.sin(ry);return [cx+lx*c+lz*s2,cz-lx*s2+lz*c]};var h=loc(0,-2.3);
+  return {u:u,x:cx,z:cz,ry:ry,loc:loc,hx:h[0],hz:h[1],hw:hw,hd:hd}}
+var PLOTS=[.962,.008,.055,.102,.149,.196,.745,.792,.839].map(function(u){return plotAt(u,1,5.3,4.7)});
+(function(){var P=plotAt(.57,1,8.3,7.3);PLOTS.push(P);
+  /* the next plots along the lane, a fence's width apart */
+  for(var k=0;k<2;k++){var u=P.u;do{u-=.0005;var N=plotAt(u,1,8.3,7.3)}while(Math.hypot(N.x-P.x,N.z-P.z)<17.2&&u>P.u-.2);PLOTS.push(N);P=N}
+  /* the market faces the middle plot from across the lane */
+  PLOTS.push(plotAt(PLOTS[10].u,-1,11.5,6));})();
+PLOTS.forEach(function(P,i){P.i=i;P.big=i>=9;P.market=i===12});
+FLATS=PLOTS.filter(function(P){return P.big}).map(function(B){return {x:B.x,z:B.z,ry:B.ry,hw:B.hw,hd:B.hd,y:height(B.x,B.z)}});
 PLOTS.forEach(function(P){STONES.push(P.loc(P.big?2.4:3.2,P.hd+.2))});
 function plotLocal(x,z){for(var i=0;i<PLOTS.length;i++){var P=PLOTS[i],c=Math.cos(P.ry),s2=Math.sin(P.ry),dx=x-P.x,dz=z-P.z,lx=dx*c-dz*s2,lz=dx*s2+dz*c;if(Math.abs(lx)<P.hw&&Math.abs(lz)<P.hd)return [lx,lz,i]}return null}
 function inPlot(x,z,m){return PLOTS.some(function(P){var c=Math.cos(P.ry),s2=Math.sin(P.ry),dx=x-P.x,dz=z-P.z,lx=dx*c-dz*s2,lz=dx*s2+dz*c;return Math.abs(lx)<P.hw+m&&Math.abs(lz)<P.hd+m})}
@@ -531,7 +539,7 @@ var stroll=false, loopU=START_U, guideYaw=0, lookAside=0, gait=0, sink=0, fov=ba
 function okGround(x,z){
   /* the village page can claim places of its own, such as the room inside your house */
   if(window.__ok){var o=window.__ok(x,z);if(o!==undefined)return o}
-  if(Math.hypot(x,z)>54)return false;
+  if(Math.hypot(x,z)>54&&!inPlot(x,z,0))return false;
   if(house.blocked(x,z)||stage.blocked(x,z)||scr.blocked(x,z))return false;
   if(onBridge(x,z))return true;
   if(x>BX0-.3&&x<BX1+.3&&Math.abs(z)<1.3&&height(x,z)<.05)return false;

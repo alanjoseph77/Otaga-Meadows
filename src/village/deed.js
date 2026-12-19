@@ -20,7 +20,8 @@ export function drawDeed(canvas, d) {
   g.font = '700 56px Georgia,serif'; g.fillText('Land Deed', W / 2, 108);
   g.font = '400 24px Georgia,serif'; g.fillStyle = '#5a4630'; g.fillText('Granted free by the village of Otaga Meadows', W / 2, 146);
   g.textAlign = 'left'; g.font = '400 24px Georgia,serif'; g.fillStyle = '#2a1c13';
-  const rows = [['Deed no.', PLOT.no], ['Holder', d.name || '—'], ['Land', `${PLOT.plot}, ${PLOT.district}`], ['Size', PLOT.size], ['Date', d.date || '—']];
+  const P = Object.assign({}, PLOT, d.land); // d.land: { no, plot, district } of a plot bought later
+  const rows = [['Deed no.', P.no], ['Holder', d.name || '—'], ['Land', `${P.plot}, ${P.district}`], ['Size', P.size], ['Date', d.date || '—']];
   rows.forEach(([k, v], i) => { g.fillStyle = '#7a6448'; g.fillText(k, 80, 210 + i * 36); g.fillStyle = '#2a1c13'; g.font = '700 24px Georgia,serif'; g.fillText(v, 220, 210 + i * 36); g.font = '400 24px Georgia,serif'; });
   g.font = '400 19px Georgia,serif'; g.fillStyle = '#3a2a1e'; let y = 410;
   RULES.forEach((r, i) => { const words = `${i + 1}. ${r}`.split(' '); let line = ''; words.forEach(w => { if (g.measureText(line + w).width > 640) { g.fillText(line, 80, y); y += 24; line = '   '; } line += w + ' '; }); g.fillText(line, 80, y); y += 30; });

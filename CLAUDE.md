@@ -12,13 +12,13 @@ Read this first. It is everything a new Claude session needs to continue the pro
 - `docs/world.md`: map, centre, districts, crops, the 9 homes with prices, plot look, characters.
 - `docs/images/`: renders the owner has approved or commented on.
 - A **walkable prototype** (`index.html`, `src/`): the night garden with 9 fenced plots, each showing one home in level order, with price signboards and a "Jump to a home" menu. Outside only; no sign-in, farming or saving yet.
-- A **first-day test build** (`play.html`): sign the land deed (with a character picker), arrive at your own 16 × 14 m plot, walk as a visible character (camera behind, V for first person), plant and harvest in 6 beds at test speed (seconds), and go inside the hut (cut-away room with futon, chest and the framed deed). Saved only in the browser's localStorage. A private claude.ai copy exists for the owner to try.
+- A **game test build** (`play.html`) on a proper game structure (`src/game/`, see `docs/game-structure.md`): sign the land deed (character picker), arrive at your 16 × 14 m plot, walk as a visible character (camera behind, V for first person). Plant, water and harvest 5 crops (realistic models, growth stages, wilting) into your bag; sell at the market's general store (instant, low) or from your own stall (buy it for 1,500, set your price, villagers buy over time, 5% fee); buy seeds, saplings, the two plots next door (with a deed) and furniture you place inside the hut. Market street with shops, stalls, shopkeepers and walking villagers. Guest sign-in and a local "server" in the browser (localStorage) for now; Google sign-in and Firebase replace those later. Game time runs 60× faster in the test build. A private claude.ai copy exists for the owner to try.
 
 ## Run the prototype
 
 ```
 npm install
-npm run dev      # open the printed URL; "Start at Home 1"; /play.html for the first-day test
+npm run dev      # open the printed URL; "Start at Home 1"; /play.html for the game test build
 npm run build    # static files in dist/
 ```
 
@@ -33,10 +33,12 @@ Desktop: WASD/arrows, drag to look. Phone: joystick bottom-left.
 - `src/village/houses.js`: `makeHouse(THREE, kind, opt)` → a `THREE.Group` facing +z. Kinds: `hut, farm, lantern, machiya, tea, veranda, big, pavilion, kura`. Includes the parametric roof builders (`roof` hip/gable/hip-and-gable with sori curve and thick eave band; `swept` for the surprise-house style with red eave tube and gold ridge ends).
 - `src/village/showcase.js`: `buildShowcase(list)` lays out tidy plots (short natural grass, gravel apron, stepping-stone path, bamboo fence, gate, signboard, optional crop bed with leafy plants, collision via `__block`). Returns camera presets.
 - `src/village/explore.js`: the walkable page: starts the engine, builds the 9 homes (list in `homes.js`) in level order, start card, jump menu, phone joystick.
-- Engine changes for the test build (`startVillage.js`): plot 9 is the player's **big plot** (`big`, `hw`/`hd` = 8.3/7.3, set 10.6 m off the path), its ground is levelled (`FLAT` in `height`), wild grass skips it; hooks `window.__ok(x,z)` and `window.__floor(x,z)` (walkable places and floors the page adds, e.g. the room), `window.__onFrame(dt, me, speed, camera)` after the camera is set (character and third-person camera), and `window.__me`, `window.__KIT`.
-- `src/village/play.js`: the first-day test page (deed flow, HUD, farming, inside/outside, view switch, save). `myplot.js`: the 16 × 14 m plot (layout constants `FX, FZ, HUT_Z, ENTRY, BEDS, CROPS`). `room.js`: the hut interior, built at x = 300 and shown as a cut-away. `avatar.js`: the villager (yukata, obi, hair, hat, walk animation, name tag). `deed.js`: deed rules text and the canvas drawing used in the frame.
+- Engine changes for the game (`startVillage.js`): `plotAt(u, side, hw, hd)` builds plots. 0–8 showcase; 9 the player's starter plot, 10–11 the land next to it for sale (all 16 × 14 m, `big`, `hw`/`hd` 8.3/7.3); 12 the market street (`market`, 23 × 12 m, inside the loop, facing plot 10). `FLATS` levels the ground of plots 9–12; wild grass skips them; walking is allowed past the 54 m edge inside a plot. Hooks `window.__ok(x,z)` and `window.__floor(x,z)` (walkable places and floors the page adds, e.g. the room), `window.__onFrame(dt, me, speed, camera)` after the camera is set, `window.__me`, `window.__KIT`.
+- `trees.js` has one change from websitebuilder: `plant(list, parent)` can add the trees to a group (used for saplings that grow).
+- `src/game/`: the game itself, no 3D. `catalog.js` (all prices and items), `rules.js` (growth, prices), `actions.js` (every change to coins, items, land and the market; mirrors future Cloud Functions), `backend/local.js` (runs the actions, saves in localStorage), `backend/firebase.js` (stub), `auth.js` (guest now, Google later), `store.js` (the page's copy of the view). Test the economy in Node without a browser by importing `backend/local.js` with a fake storage.
+- `src/village/play.js`: the game page (deed flow, HUD, panels for bag, shops, stall, land, prices, test tools; decorating; inside/outside). It never changes coins itself; it calls `store.act()`. `land.js`: plots 9–11 (owned: fence, gravel, beds, tree spots, hut on the starter; for sale: wild grass, rope, sign). `crops.js`: crop models per crop and stage. `market.js`: the market street. `furniture.js`: the 12 furniture models. `room.js`: the hut interior (x = 300, cut-away) with placed furniture and the placing ghost. `avatar.js`: villagers (player, shopkeepers, walkers). `deed.js`: deed rules text and the canvas drawing.
 
-When the real game starts, plan to move from this prototype to a proper structure (see plan.md "How it's built"). Keep `houses.js` as the source of the home models.
+The game logic already has its final shape (`src/game/`): when the real game starts, add `backend/firebase.js` and Google sign-in in `auth.js`, and turn each action into a Cloud Function (see `docs/game-structure.md`). Keep `houses.js` as the source of the home models.
 
 ## Decided
 
@@ -48,6 +50,7 @@ When the real game starts, plan to move from this prototype to a proper structur
 - Plot look: natural grass, no flat green mat, no round dummy shrubs, realistic crops, gravel + stepping stones, bamboo fence.
 - No cash-out, no loot boxes, real money only for cosmetics (India's Online Gaming Act 2025). Start 18+ (DPDP).
 - Starter plot 16 m × 14 m with a signed land deed (proposal in plan.md; built in the test page).
+- Coins are earned by selling crops at the market (store or your own stall); spent on seeds, saplings, land next door, a stall and furniture. Prices live only in `src/game/catalog.js`.
 - Visible character, camera behind; first person as an option. Simple home interiors: Phase 1 one room (bed, chest, deed), full decorating in Phase 2.
 - Tech plan: Firebase Auth (Google) + Firestore + Cloud Functions (all coin changes on the server), Colyseus for live players per district, Capacitor for apps.
 
@@ -55,7 +58,7 @@ Still open: see the checklist at the end of plan.md.
 
 ## Next step when the owner says "build"
 
-Phase 1 (see plan.md): Firebase project (Blaze), Google sign-in, plot claim in a transaction, starter hut + 6 beds, 5 crops with server-checked growth, bag + village shop + coins, guided first day, test on 3 phones with ~20 testers. Check: do testers come back 3 days in a row?
+Phase 1 (see plan.md and docs/game-structure.md, "Adding Google sign-in later"): Firebase project (Blaze), Google sign-in, plot claim in a transaction, starter hut + 6 beds, 5 crops with server-checked growth, bag + village shop + coins, guided first day, test on 3 phones with ~20 testers. Check: do testers come back 3 days in a row?
 
 ## Working with the owner
 

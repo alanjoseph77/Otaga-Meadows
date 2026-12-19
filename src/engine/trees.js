@@ -6,7 +6,7 @@
  * treeKit(THREE, mergeBufferGeometries, opt) -> { plant(list) }
  *   opt: { LOW, uT (shared time uniform), ground(x,z) -> height }
  *   list: [{ kind:'pine'|'maple'|'sakura', x, y, z, s, rot, seed, hero }]
- *   plant() adds the trees to opt.scene and returns their outline circles [[x,z,r]].
+ *   plant(list, parent) adds the trees to parent (or opt.scene) and returns their outline circles [[x,z,r]].
  */
 export function treeKit(THREE, mergeGeos, opt) {
   const LOW = !!opt.LOW;
@@ -204,7 +204,7 @@ export function treeKit(THREE, mergeGeos, opt) {
 
   // ---------- planting ----------
   const dummy = new THREE.Object3D(), col = new THREE.Color(), q = new THREE.Quaternion(), qy = new THREE.Quaternion();
-  function plant(list) {
+  function plant(list, parent) {
     const out = [], meshes = [], byKind = {};
     list.forEach(t => (byKind[t.kind] = byKind[t.kind] || []).push(t));
     Object.keys(byKind).forEach(kind => {
@@ -254,7 +254,7 @@ export function treeKit(THREE, mergeGeos, opt) {
       leaves.customDepthMaterial = mats.depth; leaves.castShadow = !LOW; leaves.receiveShadow = true; leaves.frustumCulled = false; leaves.material.userData.catch = true; meshes.push(leaves);
       if (fallM.length) { const fg = new THREE.InstancedMesh(new THREE.PlaneGeometry(1, 1), mats.still, fallM.length); fallM.forEach((m, i) => { fg.setMatrixAt(i, m); fg.setColorAt(i, col.setHex(fallC[i])); }); fg.receiveShadow = true; fg.frustumCulled = false; meshes.push(fg); }
     });
-    meshes.forEach(m => opt.scene.add(m));
+    meshes.forEach(m => (parent || opt.scene).add(m));
     return out;
   }
   return { plant };

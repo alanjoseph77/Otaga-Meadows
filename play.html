@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
 <title>Otaga Meadows · test build</title>
-<meta name="claude:search" content="A test build of Otaga Meadows, a cozy Japanese village game in 3D. Sign a land deed to claim a free plot, dress your character in a yukata, walk around your plot with crop beds and young trees, plant and harvest crops for coins, and step inside your hut to see the futon, storage chest and your framed deed. Moonlit night garden style.">
+<meta name="claude:search" content="A test build of Otaga Meadows, a cozy Japanese village game in 3D. Sign a land deed to claim a free plot, dress your character in a yukata, plant, water and harvest five crops, sell them at the market store or from your own stall at your own price, buy seeds, saplings, the land next door and furniture for inside your hut. Moonlit night garden style.">
 <style>
 html,body{margin:0;height:100%;overflow:hidden;background:#05060f;font-family:system-ui,-apple-system,"Segoe UI",sans-serif;color:#f4f0ff;touch-action:none}
 #world{position:fixed;inset:0;z-index:0;isolation:isolate}#world canvas{display:block;width:100%!important;height:100%!important}
@@ -68,13 +68,41 @@ button:focus-visible,input:focus-visible{outline:2px solid #ffd66b;outline-offse
 #view img{max-width:min(900px,100%);max-height:80vh;border-radius:6px;display:block}
 #view .ghost{margin:12px auto 0;display:block}
 #testnote{position:fixed;right:12px;bottom:12px;font-size:12px;opacity:.6;z-index:5}
+#toast.bad{border-color:#ff8a6b;color:#ffd0c0}
+#bag-n{background:#ffd66b;color:#2a1d05;border-radius:9px;padding:0 6px;font-size:12px;margin-left:4px}
+#b-deco,#b-rot{display:none}
+/* panels: bag, shops, stall, land, prices */
+#panel{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);width:min(560px,94vw);max-height:84vh;display:none;z-index:25;overflow:hidden}
+#panel header{display:flex;align-items:center;justify-content:space-between;padding:14px 16px 8px}
+#panel h2{margin:0;font-size:20px}
+#p-body{padding:0 16px 16px;overflow:auto;max-height:calc(84vh - 60px)}
+#p-body h3{font-size:13px;letter-spacing:.05em;text-transform:uppercase;color:#ffd66b;margin:16px 0 6px}
+#p-body p{line-height:1.45;margin:8px 0}
+#p-body .note{font-size:14px;opacity:.78}
+#p-body .warn{color:#ffb09a}
+#p-body .row{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:8px 0;border-top:1px solid rgba(255,255,255,.08)}
+#p-body .row>span:first-child{min-width:0}
+#p-body .row small{opacity:.65;font-size:12.5px}
+#p-body .row>span:last-child{display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end}
+.btn.sm{padding:7px 12px;font-size:14px;min-height:36px;border-radius:10px;white-space:nowrap}
+.coin::before{content:'';display:inline-block;width:11px;height:11px;border-radius:50%;background:radial-gradient(circle at 35% 35%,#fff3b0,#d9a441 60%,#8a6420);margin-right:4px;vertical-align:-1px}
+#p-body table{width:100%;border-collapse:collapse;font-size:15px}#p-body th,#p-body td{text-align:left;padding:7px 6px;border-top:1px solid rgba(255,255,255,.08)}#p-body th{font-size:12px;opacity:.65}
+#p-body .form{display:flex;flex-wrap:wrap;gap:10px;align-items:end}
+#p-body .form label{display:flex;flex-direction:column;font-size:12px;opacity:.85;gap:3px}
+#p-body select,#p-body input[type=number]{font:inherit;font-size:15px;padding:8px;border-radius:8px;border:1px solid rgba(255,255,255,.2);background:#1d1830;color:#fff;width:110px}
+#p-body select{width:auto}
+#p-body .paper{background:linear-gradient(#f4ead2,#e8d9b5);color:#2a1c13;border:5px double #8a2f2a;border-radius:6px;padding:16px 18px;font-family:Georgia,serif}
+#p-body .paper h2{text-align:center;font-size:28px}#p-body .paper .sub{text-align:center;color:#5a4630;margin-bottom:10px}
+#p-body .paper dl{display:grid;grid-template-columns:90px minmax(0,1fr);gap:4px 10px}#p-body .paper dt{color:#7a6448}#p-body .paper dd{margin:0;font-weight:700}
+#p-body .paper .btn{background:#8a2f2a;color:#fff6ec}#p-body .paper .warn{color:#a8321f}
+#p-body .paper label.agree{display:flex;gap:8px;align-items:center;margin:10px 0}#p-body .paper small{display:block;margin-top:6px;color:#7a6448}
 </style></head><body>
 <div id="world"></div>
 
 <div class="panel" id="start">
   <span class="tag">TEST BUILD</span>
   <h1 id="st-title">Otaga Meadows</h1>
-  <p id="st-text">Claim your free plot: sign the land deed, dress your villager, farm a little and step inside your hut.</p>
+  <p id="st-text">Claim your free plot, grow crops, sell them at the market, and buy land, a stall and things for your home. All with game coins you earn.</p>
   <div class="row" id="st-buttons"><button class="btn" id="claim">Get my free plot</button></div>
 </div>
 
@@ -102,7 +130,7 @@ button:focus-visible,input:focus-visible{outline:2px solid #ffd66b;outline-offse
     <h3>You agree that</h3>
     <ol id="rules"></ol>
     <label class="agree"><input type="checkbox" id="agree"> I have read the rules and agree to them</label>
-    <div class="sign"><button class="btn" id="sign" disabled>Sign and stamp</button><small>Test build: nothing is sent anywhere; it is saved only in this browser.</small></div>
+    <div class="sign"><button class="btn" id="sign" disabled>Sign and stamp</button><small>Test build: you play as a guest; it is saved only in this browser. Google sign-in comes later.</small></div>
     <div id="seal"></div>
   </section>
 </div></div>
@@ -110,18 +138,24 @@ button:focus-visible,input:focus-visible{outline:2px solid #ffd66b;outline-offse
 <div id="hud">
   <div class="panel" id="top"><span id="who"></span><span>Coins <b id="coins">0</b></span></div>
   <div id="menu">
+    <button class="ghost" id="b-bag">Bag <span id="bag-n">0</span></button>
+    <button class="ghost" id="b-deco">Decorate</button>
+    <button class="ghost" id="b-rot">Turn</button>
+    <button class="ghost" id="b-home">My land</button>
+    <button class="ghost" id="b-market">Market</button>
+    <button class="ghost" id="b-deed">Deeds</button>
     <button class="ghost" id="b-view">View: behind</button>
-    <button class="ghost" id="b-home">My plot</button>
-    <button class="ghost" id="b-deed">My deed</button>
     <button class="ghost" id="b-homes">Village homes</button>
+    <button class="ghost" id="b-test">Test tools</button>
   </div>
   <div id="homes"></div>
   <div class="panel" id="act"><span id="act-text"></span><button class="btn" id="act-btn">Use</button></div>
   <div class="panel" id="toast"></div>
-  <div id="keys">W A S D walk · drag to look · E use · V change view · Esc frees the mouse</div>
+  <div id="keys">W A S D walk · drag to look · E use · B bag · R turn furniture · V view · Esc frees the mouse</div>
   <div id="pad"><i></i></div>
-  <div id="testnote">Test speed: crops grow in seconds</div>
+  <div id="testnote">Test build · game time runs 60× faster</div>
 </div>
+<div class="panel" id="panel" role="dialog" aria-labelledby="p-title"><header><h2 id="p-title"></h2><button class="ghost" id="p-close">Close</button></header><div id="p-body"></div></div>
 <div id="view"><div><img id="view-img" alt="Your signed land deed"><button class="ghost" id="view-close">Close</button></div></div>
 <script type="module" src="/src/village/play.js"></script>
 </body></html>
