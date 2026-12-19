@@ -40,10 +40,15 @@ window.__ok = (x, z) => room.ok(x, z);
 window.__floor = (x, z) => room.floorY(x, z);
 window.g = g;
 const starter = lands[0];
+// sharp textures at low angles (ground, paths, roofs): full anisotropic filtering on every texture
+const sharpen = () => { const max = window.__renderer.capabilities.getMaxAnisotropy();
+  window.__scene.traverse(o => { const ms = o.material ? [].concat(o.material) : []; ms.forEach(m => ['map', 'normalMap', 'roughnessMap', 'emissiveMap'].forEach(k => { const t = m[k]; if (t && t.anisotropy < max) { t.anisotropy = max; t.needsUpdate = true; } })); }); };
+sharpen(); setTimeout(sharpen, 3000);
 const dateOf = ms => new Date(ms).toLocaleDateString(undefined, { day: 'numeric', month: 'long', year: 'numeric' });
 
 let started = false, indoors = false, view = prefs.view || 'behind', face = 0, action = null, deco = null, panelFn = null;
-store.on(v => { V = v; lands.forEach(l => l.update(v.plots[l.id])); market.update(v); room.setPlaced(v.home.placed); hud(); if (panelFn) panelFn(); });
+store.on(v => { V = v; lands.forEach(l => l.update(v.plots[l.id]));
+  lands.forEach(l => { if (l.beside) starter.setOpen(Math.sign(l.beside), v.plots[l.id].mine && v.plots[9].mine); }); market.update(v); room.setPlaced(v.home.placed); hud(); if (panelFn) panelFn(); });
 
 const camP = new T.Vector3(), camT = new T.Vector3(), tmp = new T.Vector3();
 
@@ -239,7 +244,7 @@ function showDeed(d) { if (!d) return; drawDeed(deedCanvas, { name: d.name, date
 $('view-close').onclick = () => { $('view').style.display = 'none'; if (!panelFn) g.setPaused(false); };
 function snapCam() { camP.set(me.x + Math.sin(me.yaw) * 3.6, me.fy + 2.6, me.z + Math.cos(me.yaw) * 3.6); camT.set(me.x, me.fy + 1.45, me.z); }
 function placeAt(lx, lz, from, ry) { if (deco) stopDeco(); indoors = false; $('b-deco').style.display = 'none'; const w = from.world(lx, lz); g.place(w[0], w[1], ry, .05); face = ry + Math.PI; snapCam(); }
-function go({ to }) { closePanel(); if (to === 'market') placeAt(0, 7.5, market, market.ry); else placeAt(0, FZ + 1.8, lands.find(l => l.id === to) || starter, (lands.find(l => l.id === to) || starter).ry); }
+function go({ to }) { closePanel(); if (to === 'market') placeAt(0, 6.6, market, market.ry); else placeAt(0, FZ + 1.8, lands.find(l => l.id === to) || starter, (lands.find(l => l.id === to) || starter).ry); }
 
 let toastT = 0;
 function toast(t, bad) { const el = $('toast'); el.textContent = t; el.classList.toggle('bad', !!bad); el.style.display = 'block'; clearTimeout(toastT); toastT = setTimeout(() => el.style.display = 'none', 4200); }

@@ -1,4 +1,4 @@
-// The market street (engine plot 12, 23 m x 12 m, across the lane from your land). Two town-house shops
+// The market street (engine plot 12, 23 m x 10 m, across the lane from your land). Two town-house shops
 // at the back corners (general store, home goods), four stalls between them under a string of lanterns,
 // a price board at the front, shopkeepers, and villagers who stroll from stall to stall.
 // It only shows the game's state: update(view).
@@ -7,7 +7,7 @@ import { makeAvatar, LOOKS } from './avatar.js';
 import { MARKET, CROPS } from '../game/catalog.js';
 
 export const STALL_X = [-3.9, -1.3, 1.3, 3.9], STALL_Z = -2.2;
-export const SPOTS = { general: [-6.45, 2.7], home: [9.95, 2.7], board: [0, 4.3] };
+export const SPOTS = { general: [-6.45, 3.5], home: [9.95, 3.5], board: [0, 4.4] };
 const PRODUCE = { daikon: '#f1efe6', eggplant: '#2a1030', strawberry: '#c8141e', cabbage: '#cfe0a0', sweetpotato: '#9a3040' };
 const STOCK = { s0: ['#f4efe2', '#8ab070', '#e6d6b0'], s2: ['#8aa0b0', '#c0c8d0', '#6a7a88'], s3: ['#c8a040', '#6a4a2a', '#a8b060'] };
 
@@ -37,12 +37,12 @@ export function buildMarket() {
   const banner = (text, sub, lx, lz) => { const tx = canvasTex(512, 160, (x, w, h) => { x.fillStyle = '#2a1c13'; x.fillRect(0, 0, w, h); x.strokeStyle = '#c9a060'; x.lineWidth = 8; x.strokeRect(8, 8, w - 16, h - 16);
       x.fillStyle = '#f4e6c0'; x.textAlign = 'center'; x.font = '700 50px Georgia,serif'; x.fillText(text, w / 2, 72); x.fillStyle = '#d8c090'; x.font = '400 28px sans-serif'; x.fillText(sub, w / 2, 122); });
     add(new T.PlaneGeometry(2.6, .8), M('#ffffff', { map: tx, emissive: '#ffffff', emissiveMap: tx, emissiveIntensity: .1 }), lx, 3.55, lz); };
-  const shopA = makeHouse(T, 'machiya', {}); shopA.position.set(-8.2, 0, -2); g.add(shopA); banner('General store', 'seeds · saplings · we buy crops', -7.4, 2.25);
-  const shopB = makeHouse(T, 'machiya', {}); shopB.position.set(8.2, 0, -2); g.add(shopB); banner('Home goods', 'furniture for your home', 9.0, 2.25);
-  [-8.2, 8.2].forEach(x => { for (let lx = -2.5; lx <= 2.51; lx += .6) blockAt(x + lx, 2, .4); for (let lz = -6; lz <= 2; lz += .6) { blockAt(x - 2.5, lz, .4); blockAt(x + 2.5, lz, .4); } });
+  const shopA = makeHouse(T, 'machiya', {}); shopA.position.set(-8.2, 0, -1.2); g.add(shopA); banner('General store', 'seeds · saplings · we buy crops', -7.4, 3.05);
+  const shopB = makeHouse(T, 'machiya', {}); shopB.position.set(8.2, 0, -1.2); g.add(shopB); banner('Home goods', 'furniture for your home', 9.0, 3.05);
+  [-8.2, 8.2].forEach(x => { for (let lx = -2.5; lx <= 2.51; lx += .6) blockAt(x + lx, 2.8, .4); for (let lz = -5.2; lz <= 2.8; lz += .6) { blockAt(x - 2.5, lz, .4); blockAt(x + 2.5, lz, .4); } });
   // goods outside the general store: seed sacks and potted saplings
-  for (let i = 0; i < 3; i++) { const sk = add(new T.CylinderGeometry(.22, .28, .5, 10), straw, -10.2 + i * .5, .25, 2.7); sk.scale.z = .8; }
-  for (let i = 0; i < 2; i++) { add(new T.CylinderGeometry(.16, .12, .26, 10), M('#7a4a30'), -5.4 + i * .45, .13, 2.75); add(new T.ConeGeometry(.2, .5, 7), M('#3f6a30'), -5.4 + i * .45, .5, 2.75); }
+  for (let i = 0; i < 3; i++) { const sk = add(new T.CylinderGeometry(.22, .28, .5, 10), straw, -10.2 + i * .5, .25, 3.5); sk.scale.z = .8; }
+  for (let i = 0; i < 2; i++) { add(new T.CylinderGeometry(.16, .12, .26, 10), M('#7a4a30'), -5.4 + i * .45, .13, 3.55); add(new T.ConeGeometry(.2, .5, 7), M('#3f6a30'), -5.4 + i * .45, .5, 3.55); }
 
   // four stalls: counter, posts, a sloping cloth awning, goods on the counter, a name card
   const stalls = MARKET.stalls.map((st, i) => {
@@ -96,7 +96,7 @@ export function buildMarket() {
   }
 
   // the shopkeepers at the two shop doors
-  const keepers = [[-6.45, 2.4, 'Mr. Sato'], [9.95, 2.4, 'Mrs. Ito']].map(([x, z, name], i) => { const a = makeAvatar(T, { robe: i ? '#6b4a7a' : '#3f6b4a', obi: '#e8e2d0', hair: i ? 'bun' : 'short', hairCol: '#4a2e1e', hat: 'none' });
+  const keepers = [[-6.45, 3.2, 'Mr. Sato'], [9.95, 3.2, 'Mrs. Ito']].map(([x, z, name], i) => { const a = makeAvatar(T, { robe: i ? '#6b4a7a' : '#3f6b4a', obi: '#e8e2d0', hair: i ? 'bun' : 'short', hairCol: '#4a2e1e', hat: 'none' });
     a.group.position.set(x + (i ? -.9 : .9), 0, z); a.group.rotation.y = i ? .5 : -.5; a.setName(name); g.add(a.group); const w = world(x + (i ? -.9 : .9), z); window.__block(w[0], w[1], .35); return a; });
 
   // villagers walking round the market and stopping at stalls
@@ -106,7 +106,7 @@ export function buildMarket() {
   function pick(w) { const r = rnd();
     if (r < .55) { const k = Math.floor(rnd() * 4); w.tx = STALL_X[k] + (rnd() - .5) * .8; w.tz = STALL_Z + 1.55; }
     else if (r < .7) { w.tx = SPOTS.general[0] + .3; w.tz = SPOTS.general[1] + .6; } else if (r < .8) { w.tx = SPOTS.home[0] - .3; w.tz = SPOTS.home[1] + .6; }
-    else { w.tx = (rnd() - .5) * 18; w.tz = 1.2 + rnd() * 4; } }
+    else { w.tx = (rnd() - .5) * 18; w.tz = .8 + rnd() * 2.6; } }
   function frame(dt) {
     walkers.forEach(w => { let speed = 0;
       if (w.wait > 0) { w.wait -= dt; } else { const dx = w.tx - w.x, dz = w.tz - w.z, d = Math.hypot(dx, dz);

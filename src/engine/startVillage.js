@@ -41,7 +41,7 @@ var offs=[], disposed=false, rafId=0;
 function listen(el,type,fn,o){el.addEventListener(type,fn,o);offs.push(function(){el.removeEventListener(type,fn,o)})}
 
 var LOW=matchMedia('(pointer:coarse)').matches;
-var DPR=Math.min(window.devicePixelRatio||1,LOW?1.5:2);
+var DPR=Math.min(window.devicePixelRatio||1,2);
 renderer.setPixelRatio(DPR);
 /* phones held upright see more of the garden with a wider lens */
 function baseFov(){return innerWidth<innerHeight*.8?78:66}
@@ -159,17 +159,23 @@ function bridgeY(x){return .3+1.35*Math.sin(Math.PI*(x-BX0)/(BX1-BX0))}
 STONES=[0.95,1.85,2.55,3.35,4.15,5.0,5.75].map(function(a){var r=shoreR(a)+1.7;return [Math.cos(a)*r,Math.sin(a)*r]}).filter(function(p){return !nearDeck(p[0],p[1],1)}).concat([[15.7,2.2],[15.7,-2.2]]);
 /* Plots beside the walk. 0-8: showcase homes (10.4 x 9.1 m). 9: the player's starter plot, 10-11: the land next to it for sale
    (each 16 x 14 m inside the fence). 12: the market street, across the lane (inside the loop). Local +z always faces the path. */
-function plotAt(u,side,hw,hd){var p=at(u),rr=Math.hypot(p.x,p.z),ox=p.x/rr,oz=p.z/rr,off=(hd+3.3)*side,cx=p.x+ox*off,cz=p.z+oz*off;
+function plotAt(u,side,hw,hd,gap){var p=at(u),rr=Math.hypot(p.x,p.z),ox=p.x/rr,oz=p.z/rr,off=(hd+(gap||3.3))*side,cx=p.x+ox*off,cz=p.z+oz*off;
   var ry=side>0?Math.atan2(-ox,-oz):Math.atan2(ox,oz),loc=function(lx,lz){var c=Math.cos(ry),s2=Math.sin(ry);return [cx+lx*c+lz*s2,cz-lx*s2+lz*c]};var h=loc(0,-2.3);
   return {u:u,x:cx,z:cz,ry:ry,loc:loc,hx:h[0],hz:h[1],hw:hw,hd:hd}}
 var PLOTS=[.962,.008,.055,.102,.149,.196,.745,.792,.839].map(function(u){return plotAt(u,1,5.3,4.7)});
+/* plots 10 and 11 sit either side of 9 in one straight row, turned the same way, so the three share fence lines (16 m apart) */
+function plotBeside(P,dx){var w=P.loc(dx,0),cx=w[0],cz=w[1],ry=P.ry,loc=function(lx,lz){var c=Math.cos(ry),s2=Math.sin(ry);return [cx+lx*c+lz*s2,cz-lx*s2+lz*c]};var h=loc(0,-2.3);
+  return {u:P.u,x:cx,z:cz,ry:ry,loc:loc,hx:h[0],hz:h[1],hw:P.hw,hd:P.hd,beside:dx}}
 (function(){var P=plotAt(.57,1,8.3,7.3);PLOTS.push(P);
-  /* the next plots along the lane, a fence's width apart */
-  for(var k=0;k<2;k++){var u=P.u;do{u-=.0005;var N=plotAt(u,1,8.3,7.3)}while(Math.hypot(N.x-P.x,N.z-P.z)<17.2&&u>P.u-.2);PLOTS.push(N);P=N}
-  /* the market faces the middle plot from across the lane */
-  PLOTS.push(plotAt(PLOTS[10].u,-1,11.5,6));})();
+  /* which way along the row the lane runs back (towards smaller u): plot 10 goes that side, plot 11 the other */
+  var q=at(P.u-.03),c=Math.cos(P.ry),s2=Math.sin(P.ry),sx=((q.x-P.x)*c-(q.z-P.z)*s2)<0?-1:1;
+  PLOTS.push(plotBeside(P,sx*16));PLOTS.push(plotBeside(P,-sx*16));
+  /* the market faces plot 10 from across the lane */
+  var N=PLOTS[10],u=P.u,best=1e9,bu=u;for(var k=0;k<400;k++){var uu=P.u-.2+k*.001,pp=at(uu),d=Math.hypot(pp.x-N.x,pp.z-N.z);if(d<best){best=d;bu=uu}}
+  PLOTS.push(plotAt(bu,-1,11.5,5,4.9));})();
 PLOTS.forEach(function(P,i){P.i=i;P.big=i>=9;P.market=i===12});
-FLATS=PLOTS.filter(function(P){return P.big}).map(function(B){return {x:B.x,z:B.z,ry:B.ry,hw:B.hw,hd:B.hd,y:height(B.x,B.z)}});
+/* the three plots are one level terrace; the market has its own level */
+FLATS=PLOTS.filter(function(P){return P.big}).map(function(B){return {x:B.x,z:B.z,ry:B.ry,hw:B.hw,hd:B.hd,y:height(B.market?B.x:PLOTS[9].x,B.market?B.z:PLOTS[9].z)}});
 PLOTS.forEach(function(P){STONES.push(P.loc(P.big?2.4:3.2,P.hd+.2))});
 function plotLocal(x,z){for(var i=0;i<PLOTS.length;i++){var P=PLOTS[i],c=Math.cos(P.ry),s2=Math.sin(P.ry),dx=x-P.x,dz=z-P.z,lx=dx*c-dz*s2,lz=dx*s2+dz*c;if(Math.abs(lx)<P.hw&&Math.abs(lz)<P.hd)return [lx,lz,i]}return null}
 function inPlot(x,z,m){return PLOTS.some(function(P){var c=Math.cos(P.ry),s2=Math.sin(P.ry),dx=x-P.x,dz=z-P.z,lx=dx*c-dz*s2,lz=dx*s2+dz*c;return Math.abs(lx)<P.hw+m&&Math.abs(lz)<P.hd+m})}
@@ -179,6 +185,8 @@ function groundY(x,z){if(window.__floor){var ff=window.__floor(x,z);if(ff!=null)
 // ~~ where trees and lamps stand ~~
 var hideInMirror=[], circles=[], PR=.3;
 function block(x,z,r){circles.push([x,z,r,place1or2(x,z,r)])}
+/* take away walls within r of (x, z), e.g. a fence opened between two plots you own */
+window.__unblock=function(x,z,r){circles=circles.filter(function(c){return Math.hypot(c[0]-x,c[1]-z)>r})};
 var spots=[];
 (function(){var kinds=['round','pine','round','maple','shrub'],tries=0;
   function free(x,z){var w=distPath(x,z);if(w.d<4.2||(inArch(w.i/NS)&&w.d<9))return false;if(height(x,z)<.05||inClear(x,z,1.5)||nearDeck(x,z,2.5)||inPlot(x,z,3))return false;
@@ -208,7 +216,7 @@ var TC=[0,0,0];
 function litAt(r,g,b,x,z,k,cap){TC[0]=r;TC[1]=g;TC[2]=b;glowAt(x,z,TC,k);var top=cap||.7;tint.r=TC[0]>top?top:TC[0];tint.g=TC[1]>top?top:TC[1];tint.b=TC[2]>top?top:TC[2];return tint}
 
 // ===== SKY =====
-scene.fog=new THREE.FogExp2(0x0b1430,.016);
+scene.fog=new THREE.FogExp2(0x0b1430,.012);
 var camera=new THREE.PerspectiveCamera(baseFov(),innerWidth/Math.max(1,innerHeight),.1,2000); camera.rotation.order='YXZ';
 var hemi=new THREE.HemisphereLight(0x5c70b4,0x0e1220,.95); scene.add(hemi);
 var moonL=new THREE.DirectionalLight(0xb4c6ff,.5); scene.add(moonL);
@@ -296,7 +304,7 @@ var ripI=0, ripT=2;
   sets.forEach(function(m){m.instanceColor.needsUpdate=true});
 })();
 
-window.__PLOTS=PLOTS;window.__block=block;window.__THREE=THREE;window.__scene=scene;window.__height=height;window.__flat=flat;window.__haloTex=haloTex;
+window.__renderer=renderer;window.__PLOTS=PLOTS;window.__distPath=distPath;window.__block=block;window.__THREE=THREE;window.__scene=scene;window.__height=height;window.__flat=flat;window.__haloTex=haloTex;
 // ~~ the way in: a tunnel of wisteria on wooden frames ~~
 (function(){var q=rng(17),W=[],wood=rgb(.24,.15,.1),frames=[],u;
   for(u=TUN0;u<=TUN1+1e-4;u+=1.5/LEN)frames.push(at(u));
@@ -525,7 +533,7 @@ scene.traverse(function(o){if(o.isMesh&&o.material&&o.material.isMeshStandardMat
 // ~~ soft flat round bright things ~~
 var composer=null;
 try{
-  composer=new EffectComposer(renderer,new THREE.WebGLRenderTarget(4,4,{samples:!LOW&&DPR<1.5?4:0}));
+  composer=new EffectComposer(renderer,new THREE.WebGLRenderTarget(4,4,{samples:DPR<1.5?4:2}));
   composer.addPass(new RenderPass(scene,camera));
   composer.addPass(new UnrealBloomPass(new THREE.Vector2(innerWidth,innerHeight),.7,.55,.55));
 }catch(err){composer=null}
@@ -986,7 +994,7 @@ function resize(){var w=innerWidth,h=innerHeight;renderer.setPixelRatio(DPR);ren
 listen(window,'resize',resize); resize();
 /* on a slow device draw fewer pixels rather than stutter */
 var slowMs=0, slowN=0;
-function keepSmooth(ms){if(!opt.adaptive||!begun||ms>400)return;slowMs+=ms;if(++slowN<50)return;if(slowMs/slowN>30&&DPR>.75){DPR=Math.max(.75,DPR*.8);resize()}slowMs=slowN=0}
+function keepSmooth(ms){if(!opt.adaptive||!begun||ms>400)return;slowMs+=ms;if(++slowN<50)return;if(slowMs/slowN>30&&DPR>1){DPR=Math.max(1,DPR*.85);resize()}slowMs=slowN=0}
 var still=matchMedia('(prefers-reduced-motion:reduce)').matches, last=performance.now(), clock=0, roamT=0, atHouse=false, atDeck=false, lastStep=0;
 
 /* how far towards a target something moves in dt, at a given rate */

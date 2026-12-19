@@ -61,7 +61,7 @@ export const SELL_LIMIT = 300;            // most crops one player can sell to t
 export const LAND = {
   9: { label: 'Plot 12', district: 'Sakura Hill', price: 0, layout: 'starter' },
   10: { label: 'Plot 13', district: 'Sakura Hill', price: 2000, needs: 9, layout: 'field' },
-  11: { label: 'Plot 14', district: 'Sakura Hill', price: 2500, needs: 10, layout: 'field' },
+  11: { label: 'Plot 14', district: 'Sakura Hill', price: 2500, needs: 9, layout: 'field' },
 };
 // Bed and tree-spot layouts in plot coordinates (metres; gate at +z). Starter: hut at the back, 6 beds, 3 trees.
 export const LAYOUTS = {
