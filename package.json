@@ -1,0 +1,18 @@
+{
+  "name": "otaga-meadows",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Otaga Meadows: a cozy multiplayer Japanese village game for the web (planning + prototype)",
+  "type": "module",
+  "scripts": {
+    "dev": "vite --host",
+    "build": "vite build",
+    "preview": "vite preview"
+  },
+  "dependencies": {
+    "three": "^0.149.0"
+  },
+  "devDependencies": {
+    "vite": "^5.0.8"
+  }
+}
