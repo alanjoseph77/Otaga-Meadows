@@ -2,7 +2,7 @@
 // Each action is (db, uid, args, now) -> message, and throws GameError when it is not allowed.
 // Today `db` lives in the browser (backend/local.js); later each action becomes a Cloud Function
 // working on Firestore documents of the same shape (see docs/game-structure.md).
-import { START, CROPS, SAPLINGS, FURNITURE, OUTDOOR, SHOPS, SELL_LIMIT, LAND, LAYOUTS, MARKET, itemInfo } from './catalog.js';
+import { START, CROPS, SAPLINGS, FURNITURE, OUTDOOR, HOUSES, SHOPS, SELL_LIMIT, LAND, LAYOUTS, MARKET, itemInfo } from './catalog.js';
 import { cropState, treeState, gameDay, gameSecs, marketPrice, storePrice, buyerRate, placeProblem } from './rules.js';
 
 export class GameError extends Error {}
@@ -10,7 +10,7 @@ const no = msg => { throw new GameError(msg); };
 const int = (v, lo, hi) => { v = Math.floor(Number(v)); if (!Number.isFinite(v) || v < lo || v > hi) no('That number is not allowed.'); return v; };
 
 export function emptyDB(scale) {
-  return { meta: { version: 2, scale, offset: 0, seq: 1 }, players: {}, plots: {}, inventory: {}, homes: {}, deeds: {},
+  return { meta: { version: 3, scale, offset: 0, seq: 1 }, players: {}, plots: {}, inventory: {}, homes: {}, deeds: {},
     market: { pressure: {}, last: 0, day: 0, stalls: Object.fromEntries(MARKET.stalls.map(s => [s.id, { owner: null, slots: Array(MARKET.slots).fill(null), till: 0 }])) }, trades: [] };
 }
 const player = (db, uid) => db.players[uid] || no('Sign the land deed first.');
@@ -20,7 +20,7 @@ const give = (db, uid, item, n) => { const b = bag(db, uid); b[item] = (b[item] 
 const pay = (p, n) => { if (p.coins < n) no(`You need ${n.toLocaleString()} coins; you have ${p.coins.toLocaleString()}.`); p.coins -= n; };
 const log = (db, t) => { db.trades.unshift(t); db.trades.length = Math.min(db.trades.length, 200); };
 function ownPlot(db, uid, id) { const pl = db.plots[id]; if (!pl || pl.owner !== uid) no('That land is not yours.'); return pl; }
-// a plot's items: [{ id, type: 'bed'|'tree'|'deco', kind, x, z, rot, crop?: { crop, at, wateredAt }, at?, grown? }]
+// a plot's items: [{ id, type: 'house'|'bed'|'tree'|'deco', kind, x, z, rot, crop?: { crop, at, wateredAt }, at?, grown? }]
 function newPlot(db, uid, id) { const L = LAND[id], m = L.mirror ? -1 : 1;
   return { owner: uid, items: LAYOUTS[L.layout].items.map(it => ({ ...it, x: it.x * m, id: 'i' + db.meta.seq++ })) }; }
 const itemOf = (pl, id) => pl.items.find(it => it.id === id) || no('That is not there any more.');
@@ -32,6 +32,10 @@ export function migrate(db) {
       const trees = fresh.items.filter(it => it.type === 'tree'); (old.trees || []).forEach((t, i) => { if (t && trees[i]) Object.assign(trees[i], { kind: t.kind, at: t.at, grown: t.grown }); });
       db.plots[id] = fresh; }
     db.meta.version = 2; }
+  // version 2 had the hut fixed in place: it is now an item you can move
+  if (db.meta.version === 2) { for (const id in db.plots) { const pl = db.plots[id], H = LAYOUTS[LAND[id].layout].items.find(it => it.type === 'house');
+      if (H && !pl.items.some(it => it.type === 'house')) pl.items.unshift({ ...H, id: 'i' + db.meta.seq++ }); }
+    db.meta.version = 3; }
   return db;
 }
 function deed(db, uid, id, name, now) { const d = `SH-${LAND[id].label.split(' ')[1].padStart(4, '0')}`; db.deeds[d] = { uid, plot: id, name, signedAt: now, terms: 'draft-1' }; return d; }
@@ -99,8 +103,18 @@ export const ACTIONS = {
     if (type === 'tree') it.at = now; pl.items.push(it);
     return type === 'tree' ? `Planted a ${SAPLINGS[v].name.toLowerCase()}. It grows into a young tree in a day.` : `Put down the ${OUTDOOR[v].name.toLowerCase()}.`;
   },
+  // move something already on your land, to another spot on it or onto another plot you own; it keeps its crop or growth
+  moveOut(db, uid, { plot, id, toPlot, x, z, rot }) {
+    const from = ownPlot(db, uid, plot), it = itemOf(from, id); toPlot = toPlot == null ? plot : toPlot; const to = ownPlot(db, uid, toPlot);
+    x = Math.round(Number(x) * 4) / 4; z = Math.round(Number(z) * 4) / 4; rot = int(rot, 0, 3); if (!Number.isFinite(x) || !Number.isFinite(z)) no('Pick a spot on your land.');
+    const why = placeProblem(Number(toPlot), it.type, it.kind, x, z, rot, to.items, it.id); if (why) no(why);
+    if (to !== from) { from.items = from.items.filter(o => o !== it); to.items.push(it); }
+    Object.assign(it, { x, z, rot });
+    return `Moved the ${it.type === 'house' ? HOUSES[it.kind].name : it.type === 'tree' ? 'tree' : OUTDOOR[it.kind].name.toLowerCase()}.`;
+  },
   removeOut(db, uid, { plot, id }, now) {
     const pl = ownPlot(db, uid, plot), it = itemOf(pl, id);
+    if (it.type === 'house') no('Your house stays on your land. Move it instead.');
     if (it.type === 'bed' && it.crop && cropState(db, it.crop, now).stage !== 3) no('Something is growing in it. Harvest it first.');
     pl.items = pl.items.filter(x => x !== it);
     if (it.type === 'tree') { give(db, uid, 'sapling:' + it.kind, 1); return `Dug up the ${it.kind === 'pine' ? 'pine' : it.kind === 'maple' ? 'maple' : 'cherry'} tree. It is back in your bag as a sapling.`; }

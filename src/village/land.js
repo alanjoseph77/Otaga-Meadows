@@ -1,19 +1,17 @@
 // A 16 m x 14 m plot of land (engine plots 9, 10 and 11). Owned land gets a bamboo fence with a gate,
-// gravel, short grass and the hut on the starter plot; everything else on it (garden beds, trees, lanterns,
-// benches...) is an item from the game that you can pick up and put down anywhere free. Land for sale is
+// a gravel path in from the gate and short grass; everything on it (the house, garden beds, trees, lanterns,
+// benches...) is an item from the game that you can move in Edit land, and all but the house can go in your bag. Land for sale is
 // wild grass with corner stakes, a rope and a sign. The 3D only shows the game's state: update(viewPlot).
 // The three plots stand in one straight row (plot 9 in the middle) and share fence lines: plot 9 always
 // draws both side fences, its neighbours never draw the side they share with it. When you own a neighbour,
 // plot 9 opens a gap in that side so your land is one walk-through farm (setOpen).
 import { makeHouse } from './houses.js';
-import { LAYOUTS, LAND, OUTDOOR } from '../game/catalog.js';
-import { footprint } from '../game/rules.js';
+import { LAYOUTS, LAND, OUTDOOR, HOUSES, PLOT_GEO } from '../game/catalog.js';
+import { footprint, itemPoint } from '../game/rules.js';
 import { cropGeometry, cropMaterials } from './crops.js';
 import { makeOutdoor, makeSapling } from './outdoor.js';
 
 export const FX = 8, FZ = 7;                     // fence half-width and half-depth
-export const HUT_Z = -3.6;                       // where the hut stands on the starter plot
-export const ENTRY = [0, HUT_Z + 3.05];          // the shoe stone in front of the hut door
 const TREE_SIZE = { sakura: .5, maple: .46, pine: .42 };
 
 export function buildLand(id) {
@@ -86,13 +84,12 @@ export function buildLand(id) {
   let itemsG = null, grassIM = null;
   function buildOwned() {
     owned = new T.Group(); g.add(owned);
-    const pz0 = layout.hut ? HUT_Z + 3.7 : -FZ + 1;
-    // gravel round the hut, and the path to the gate with stepping stones
-    if (layout.hut) plane(6.2, 6.6, 0, .07, HUT_Z + .4, mats.gravel, 3.5, 3.5, owned);
+    const pz0 = PLOT_GEO.pathZ;
+    // the path in from the gate, with stepping stones
     plane(1.7, FZ - pz0, 0, .075, (pz0 + FZ) / 2, mats.gravel, .8, (FZ - pz0) / 2.4, owned);
     for (let z = pz0 + .3; z < FZ - .2; z += .62) { const st = add(new T.CylinderGeometry(.36, .38, .08, 9), mats.stone, (rnd() - .5) * .14, .1, z, owned); st.scale.set(1.15, 1, .78); st.rotation.y = rnd(); }
     // short grass everywhere else; blades under things you put down are hidden (hideGrass)
-    grassIM = grass(owned, 11000, false, (x, z) => (layout.hut && Math.abs(x) < 3.3 && z > HUT_Z - 2.9 && z < HUT_Z + 3.7) || (Math.abs(x) < 1 && z > pz0 - .2));
+    grassIM = grass(owned, 11000, false, (x, z) => Math.abs(x) < 1 && z > pz0 - .2);
     grassIM.userData.pos = grassIM.userData.base.map(m => [m.elements[12], m.elements[14]]);
     // bamboo fence (yotsume-gaki) with a gap for the gate
     const run = (x0, z0, x1, z1) => { const len = Math.hypot(x1 - x0, z1 - z0), ang = Math.atan2(x1 - x0, z1 - z0), n = Math.max(1, Math.round(len / 1.75));
@@ -108,12 +105,10 @@ export function buildLand(id) {
     [-1.15, 1.15].forEach(x => { box(.16, 1.7, .16, x, .85, FZ, mats.post, owned); box(.3, .16, .3, x, .08, FZ, mats.stone, owned); });
     box(2.7, .12, .14, 0, 1.62, FZ, mats.post, owned); box(2.9, .08, .5, 0, 1.78, FZ, mats.roof, owned);
     setSign = sign(owned, -2.55, FZ + .4);
-    if (layout.hut) { const hut = makeHouse(T, 'hut', {}); hut.position.set(0, 0, HUT_Z); owned.add(hut); }
     itemsG = new T.Group(); owned.add(itemsG);
-    // walls you cannot walk through: the fence (gate left open) and the hut
+    // walls you cannot walk through: the fence (gate left open)
     for (let x = -FX; x <= FX + .01; x += .45) { blockAt(x, -FZ, .25); if (Math.abs(x) > 1.2) blockAt(x, FZ, .25); }
     for (let z = -FZ; z <= FZ + .01; z += .45) [-1, 1].forEach(sx => { if (sx !== shared) blockAt(sx * FX, z, .25); });
-    if (layout.hut) { for (let x = -2.1; x <= 2.11; x += .5) { blockAt(x, HUT_Z - 2, .45); blockAt(x, HUT_Z + 2.3, .45); } for (let z = HUT_Z - 2; z <= HUT_Z + 2.31; z += .5) { blockAt(-2.1, z, .45); blockAt(2.1, z, .45); } }
   }
 
   // ---------- the things on your land: one 3D object per game item, kept in step with the view ----------
@@ -122,8 +117,19 @@ export function buildLand(id) {
   // solid things get a row of round walls along their length; we remember them to take them away again
   function wallsFor(it) { const f = footprint(it.type, it.kind, it.x, it.z, it.rot), w = f.x1 - f.x0, d = f.z1 - f.z0, r = Math.min(w, d) / 2, long = Math.max(w, d), n = Math.max(1, Math.round(long / (2 * r))), out = [];
     for (let k = 0; k < n; k++) { const t = n === 1 ? .5 : (k + .5) / n, lx = w >= d ? f.x0 + w * t : it.x, lz = w >= d ? it.z : f.z0 + d * t, wp = world(lx, lz); window.__block(wp[0], wp[1], r); out.push(wp); } return out; }
+  // a home with its gravel round it, facing +z; the house stands back so the door step is on the gravel
+  const HUT_BACK = -.4;
+  function houseModel(kind) { const grp = new T.Group(), H = HOUSES[kind];
+    plane(H.w, H.d, 0, .07, 0, mats.gravel, H.w / 1.8, H.d / 1.8, grp);
+    const h = makeHouse(T, kind, {}); h.position.z = HUT_BACK; grp.add(h);
+    const st = add(new T.CylinderGeometry(.34, .38, .1, 9), mats.stone, H.door[0], .1, H.door[1] - .2, grp); st.scale.set(1.3, 1, .8);
+    return grp; }
+  // the house walls: a ring of round walls round the hut (its door is on the +z side)
+  function houseWalls(it) { const out = [], put = (px, pz) => { const [lx, lz] = itemPoint(it, px, HUT_BACK + pz), wp = world(lx, lz); window.__block(wp[0], wp[1], .45); out.push(wp); };
+    for (let x = -2.1; x <= 2.11; x += .5) { put(x, -2); put(x, 2.3); } for (let z = -2; z <= 2.31; z += .5) { put(-2.1, z); put(2.1, z); } return out; }
   function makeObj(it) {
     const o = { key: [it.type, it.kind, it.x, it.z, it.rot].join(), walls: [] };
+    if (it.type === 'house') { o.grp = houseModel(it.kind); o.grp.position.set(it.x, 0, it.z); o.grp.rotation.y = it.rot * Math.PI / 2; itemsG.add(o.grp); o.walls = houseWalls(it); return o; }
     if (it.type === 'tree') { o.grp = new T.Group(); S.add(o.grp); o.shown = null; return o; }
     o.grp = makeOutdoor(T, it.kind); o.grp.position.set(it.x, 0, it.z); o.grp.rotation.y = it.rot * Math.PI / 2; itemsG.add(o.grp);
     if (it.type === 'bed') { o.soil = o.grp.userData.soil; o.leaf = new T.Mesh(undefined, cm.leaf); o.fruit = new T.Mesh(undefined, cm.fruit);
@@ -170,11 +176,15 @@ export function buildLand(id) {
   let ghost = null;
   function setGhost(type, kind) {
     if (ghost) { itemsG.remove(ghost); ghost = null; } if (!type) return null;
-    ghost = type === 'tree' ? makeSapling(T) : makeOutdoor(T, kind);
+    ghost = type === 'tree' ? makeSapling(T) : type === 'house' ? houseModel(kind) : makeOutdoor(T, kind);
     ghost.traverse(o => { if (o.isMesh) { o.material = o.material.clone(); o.material.transparent = true; o.material.opacity = .55; o.material.depthWrite = false; o.castShadow = false; } });
-    itemsG.add(ghost); return { move(x, z, rot, ok) { ghost.position.set(x, .02, z); ghost.rotation.y = rot * Math.PI / 2; ghost.traverse(o => { if (o.isMesh && o.material.emissive) o.material.emissive.set(ok ? '#0a3010' : '#801010'); }); } };
+    itemsG.add(ghost); return { move(x, z, rot, ok) { ghost.position.set(x, type === 'house' ? .01 : .02, z); ghost.rotation.y = rot * Math.PI / 2; ghost.traverse(o => { if (o.isMesh && o.material.emissive) o.material.emissive.set(ok ? '#0a3010' : '#801010'); }); } };
   }
 
+  // hide a thing while you carry it somewhere else (Edit land); hold(null) shows them all again
+  function hold(id) { objs.forEach((o, k) => { o.grp.visible = k !== id; }); }
+  // where the door step of your house is on this plot, and which way it faces (an angle in plot space), or null
+  function door() { const h = items.find(it => it.type === 'house'); if (!h) return null; const D = HOUSES[h.kind].door, p = itemPoint(h, D[0], D[1]); return { lx: p[0], lz: p[1], rot: h.rot }; }
   // plot 9 only: open or close the gap in a side fence (sx = -1 or 1)
   const opened = {};
   function setOpen(sx, open) {
@@ -196,7 +206,7 @@ export function buildLand(id) {
     if (own !== isOwned) { isOwned = own;
       if (own) { if (wild) { g.remove(wild); wild = null; } buildOwned(); } else buildWild(); }
     if (own) {
-      setSign(`${L.label.toUpperCase()} · ${L.district.toUpperCase()}`, `${vp.ownerName || 'Someone'}'s land`, `16 m × 14 m · ${layout.hut ? 'small hut · ' : ''}${(vp.items || []).filter(i => i.type === 'bed').length} beds`, true);
+      setSign(`${L.label.toUpperCase()} · ${L.district.toUpperCase()}`, `${vp.ownerName || 'Someone'}'s land`, `16 m × 14 m · ${(vp.items || []).some(i => i.type === 'house') ? 'small hut · ' : ''}${(vp.items || []).filter(i => i.type === 'bed').length} beds`, true);
       syncItems(vp.items || []);
     } else if (!L.price) setSign(`${L.label.toUpperCase()} · ${L.district.toUpperCase()}`, 'Free plot', 'claim it with a land deed', false);
     else setSign(`FOR SALE · ${L.label.toUpperCase()}`, `${L.price.toLocaleString()} coins`, '16 m × 14 m · walk up and press E', false);
@@ -205,11 +215,11 @@ export function buildLand(id) {
   // what is close to plot point (lx, lz)
   function near(lx, lz) {
     if (!isOwned) return Math.abs(lx) < FX + 1 && lz > FZ - 1.5 && lz < FZ + 2.5 && Math.abs(lx) < 2.5 ? { type: 'sale' } : null;
-    if (layout.hut && Math.hypot(lx - ENTRY[0], lz - ENTRY[1]) < 1.3) return { type: 'door' };
+    const d = door(); if (d && Math.hypot(lx - d.lx, lz - d.lz) < 1.3) return { type: 'door', item: items.find(it => it.type === 'house') };
     let best = null, bd = .8;
-    items.forEach(it => { const f = footprint(it.type, it.kind, it.x, it.z, it.rot), d = Math.hypot(Math.max(0, f.x0 - lx, lx - f.x1), Math.max(0, f.z0 - lz, lz - f.z1)); if (d < bd) { bd = d; best = { type: it.type, id: it.id, item: it }; } });
+    items.forEach(it => { if (it.type === 'house') { const H = HOUSES[it.kind], p = itemPoint(it, 0, HUT_BACK); if (Math.hypot(lx - p[0], lz - p[1]) < 3.2 && bd > .5) { bd = .5; best = { type: 'house', id: it.id, item: it }; } return; } const f = footprint(it.type, it.kind, it.x, it.z, it.rot), d = Math.hypot(Math.max(0, f.x0 - lx, lx - f.x1), Math.max(0, f.z0 - lz, lz - f.z1)); if (d < bd) { bd = d; best = { type: it.type, id: it.id, item: it }; } });
     return best;
   }
   const inside = (x, z, m = 0) => { const [lx, lz] = local(x, z); return Math.abs(lx) < FX + m && Math.abs(lz) < FZ + m; };
-  return { id, group: g, label: L.label, layout, local, world, ry: Q.ry, beside, update, near, inside, setOpen, setGhost, get items() { return items; }, get owned() { return isOwned; } };
+  return { id, group: g, label: L.label, layout, local, world, ry: Q.ry, beside, update, near, inside, setOpen, setGhost, hold, door, get items() { return items; }, get owned() { return isOwned; } };
 }

@@ -1,6 +1,6 @@
 // Pure game rules: how crops grow, when trees are ready, what the market pays. No DOM, no 3D, no storage,
 // so the same file can run in the browser now and in Cloud Functions later.
-import { CROPS, SAPLINGS, WILT_AFTER, DRY_RATE, DAY, OUTDOOR, TREE_SIZE, PLOT_GEO, keepClear } from './catalog.js';
+import { CROPS, SAPLINGS, WILT_AFTER, DRY_RATE, DAY, OUTDOOR, TREE_SIZE, HOUSES, PLOT_GEO, keepClear } from './catalog.js';
 
 // game seconds that pass in `ms` real milliseconds
 export const gameSecs = (db, ms) => Math.max(0, ms) / 1000 * db.meta.scale;
@@ -42,9 +42,11 @@ export function buyerRate(price, market, perHour) { return perHour * Math.exp(-3
 // ----- placing things on your land -----
 // The ground an item covers: a rectangle in plot coordinates (rot 1 and 3 turn it a quarter).
 export function footprint(type, kind, x, z, rot) {
-  const f = type === 'tree' ? TREE_SIZE : OUTDOOR[kind]; const turn = rot % 2 === 1, w = turn ? f.d : f.w, d = turn ? f.w : f.d;
+  const f = type === 'tree' ? TREE_SIZE : type === 'house' ? HOUSES[kind] : OUTDOOR[kind]; const turn = rot % 2 === 1, w = turn ? f.d : f.w, d = turn ? f.w : f.d;
   return { x0: x - w / 2, x1: x + w / 2, z0: z - d / 2, z1: z + d / 2 };
 }
+// a point (px, pz) of an item, turned and moved with it, in plot coordinates
+export function itemPoint(it, px, pz) { const a = it.rot * Math.PI / 2, c = Math.cos(a), s = Math.sin(a); return [it.x + px * c + pz * s, it.z - px * s + pz * c]; }
 const overlap = (a, b, gap = 0) => a.x0 < b.x1 + gap && b.x0 < a.x1 + gap && a.z0 < b.z1 + gap && b.z0 < a.z1 + gap;
 // Why an item cannot go at (x, z) on a plot, or null if it can. items: what is there already; skip: an item id to ignore.
 export function placeProblem(plotId, type, kind, x, z, rot, items, skip) {

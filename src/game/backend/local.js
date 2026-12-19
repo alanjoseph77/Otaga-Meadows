@@ -9,7 +9,7 @@ export function createLocalBackend({ scale = TEST_SPEED, storage = globalThis.lo
   let db;
   try { db = JSON.parse(storage.getItem(KEY)); } catch (e) { db = null; }
   if (db && db.meta) migrate(db);
-  if (!db || !db.meta || db.meta.version !== 2) db = emptyDB(scale);
+  if (!db || !db.meta || db.meta.version !== 3) db = emptyDB(scale);
   const now = () => Date.now() + db.meta.offset;
   const save = () => { try { storage.setItem(KEY, JSON.stringify(db)); } catch (e) { /* storage full or blocked */ } };
   return {

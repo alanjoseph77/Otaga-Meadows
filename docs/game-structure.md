@@ -22,7 +22,7 @@ The page only calls `store.act('sell', { item: 'daikon', qty: 6 })` and redraws 
 |---|---|
 | `players/{uid}` | name, look, coins, plots owned, stall, deeds, crops sold to the store today |
 | `inventory/{uid}` | bag: `{ 'seed:daikon': 3, daikon: 6, 'f:bonsai': 1, ... }` |
-| `plots/{id}` | owner, items `[{ id, type: bed/tree/deco, kind, x, z, rot, crop?: { crop, at, wateredAt }, at? }]` (everything on the land except the hut) |
+| `plots/{id}` | owner, items `[{ id, type: house/bed/tree/deco, kind, x, z, rot, crop?: { crop, at, wateredAt }, at? }]` (everything on the land, the house too) |
 | `homes/{uid}` | placed furniture `[{ id, item, x, z, rot }]` |
 | `deeds/{no}` | uid, plot, name, signedAt, terms version |
 | `market/state` | price pressure per crop, stalls `{ owner, slots, till }` |
@@ -38,7 +38,8 @@ Each action becomes one callable Cloud Function running the same code in a Fires
 |---|---|
 | `claim` | Sign the deed: free starter plot, 200 coins, a few seeds |
 | `plant`, `water`, `harvest` | Farming, by bed id. Dry beds grow at half speed; ripe crops wilt after a game day |
-| `placeOut`, `removeOut` | Put a garden bed, a tree (sapling) or a garden thing anywhere free on your land; pick it up again into your bag (a tree comes back as a sapling; a bed only when nothing is growing). `placeProblem` in rules.js checks the spot (fence, hut, path, way through, other things) on both sides |
+| `placeOut`, `removeOut` | Put a garden bed, a tree (sapling) or a garden thing anywhere free on your land; pick it up again into your bag (a tree comes back as a sapling; a bed only when nothing is growing; never the house). `placeProblem` in rules.js checks the spot (fence, path, way through, other things) on both sides |
+| `moveOut` | Move anything on your land, the house included, to another free spot on it or onto another plot you own; a bed keeps its crop, a tree its growth. Both plots must be yours |
 | `buy` | Seeds and saplings (general store), furniture and garden things (Home & garden) |
 | `sell` | To the general store, at once, at 70% of the fair price; 300 a day |
 | `buyPlot` | Land that touches yours, with a new deed (Plot 13: 2,000; Plot 14: 2,500) |

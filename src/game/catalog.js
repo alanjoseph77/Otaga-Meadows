@@ -53,6 +53,9 @@ export const OUTDOOR = {
   lantern: { name: 'Stone lantern', price: 350, w: .7, d: .7, solid: true },
 };
 export const TREE_SIZE = { w: 1.2, d: 1.2 };   // room a tree needs on the ground
+// Homes on your land: the ground each covers with its gravel (w x d), and where its door step is,
+// from the middle of that ground (the door faces +z before turning). You can move a home, never bag it.
+export const HOUSES = { hut: { name: 'small hut', w: 5.6, d: 6.2, door: [0, 2.65] } };
 
 // Item ids: crops by their own id, 'seed:<crop>', 'sapling:<kind>', 'f:<furniture>', 'o:<outdoor>'.
 export function itemInfo(id) {
@@ -81,27 +84,27 @@ export const LAND = {
   10: { label: 'Plot 13', district: 'Sakura Hill', price: 2000, needs: 9, layout: 'field', shared: [1] },
   11: { label: 'Plot 14', district: 'Sakura Hill', price: 2500, needs: 9, layout: 'field', shared: [-1], mirror: true },
 };
-// Plot shape in plot coordinates (metres; gate at +z): fence half-width and half-depth, the hut on the starter plot,
-// and the ground that must stay clear (the hut and its gravel, the path from the gate, the gaps between plots).
-export const PLOT_GEO = { fx: 8, fz: 7, hutZ: -3.6, margin: .35 };
+// Plot shape in plot coordinates (metres; gate at +z): fence half-width and half-depth, how far things keep
+// from the fence, and the ground that must stay clear (the path in from the gate, the gaps between plots).
+export const PLOT_GEO = { fx: 8, fz: 7, margin: .35, pathZ: 4.2 };
 export function keepClear(plotId) {
-  const L = LAND[plotId], hut = LAYOUTS[L.layout].hut;
+  const L = LAND[plotId];
   return [
-    ...(hut ? [{ x0: -3.1, x1: 3.1, z0: -7, z1: .1, why: 'the hut and its gravel' }] : []),
-    { x0: -1, x1: 1, z0: hut ? .1 : -6, z1: 7, why: 'the path to the gate' },
+    { x0: -1, x1: 1, z0: PLOT_GEO.pathZ, z1: 7, why: 'the path from the gate' },
     ...L.shared.map(sx => ({ x0: sx < 0 ? -8 : 6.7, x1: sx < 0 ? -6.7 : 8, z0: -3, z1: 0, why: 'the way through to the next plot' })),
   ];
 }
-// What each plot starts with. Everything except the hut can be picked up and moved.
-// type: bed | tree | deco; kind: the outdoor item or tree species.
+// What each plot starts with. Everything can be moved in Edit land; everything but the house can go in your bag.
+// type: house | bed | tree | deco; kind: the house, outdoor item or tree species.
 const beds = (xs, zs) => xs.flatMap(x => zs.map(z => ({ type: 'bed', kind: 'bed', x, z, rot: 0 })));
 export const LAYOUTS = {
-  starter: { hut: true, items: [
+  starter: { items: [
+    { type: 'house', kind: 'hut', x: 0, z: -3.2, rot: 0 },
     ...beds([-6.4, -4.6, -2.8], [1.9, 5.1]),
     { type: 'tree', kind: 'sakura', x: 3.6, z: 1.6, rot: 0, grown: true }, { type: 'tree', kind: 'maple', x: 6.2, z: 3.2, rot: 0, grown: true }, { type: 'tree', kind: 'pine', x: 4.4, z: 5.3, rot: 0, grown: true },
     { type: 'deco', kind: 'barrel', x: -1.6, z: 3.4, rot: 0 }, { type: 'deco', kind: 'bench', x: 5.6, z: -5.8, rot: 0 }, { type: 'deco', kind: 'lantern', x: 6.6, z: -4.4, rot: 0 },
   ] },
-  field: { hut: false, items: [...beds([-6.6, -4.8, -3.0], [-4.6, -1.4, 1.8, 5.0]), { type: 'deco', kind: 'barrel', x: -1.6, z: 0, rot: 0 }] },
+  field: { items: [...beds([-6.6, -4.8, -3.0], [-4.6, -1.4, 1.8, 5.0]), { type: 'deco', kind: 'barrel', x: -1.6, z: 0, rot: 0 }] },
 };
 
 // The market: stalls along the back of the street. One is for sale; villagers own the rest.

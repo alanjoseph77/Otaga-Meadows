@@ -5,13 +5,13 @@ import * as THREE from 'three';
 import { startGarden } from '../engine/startVillage.js';
 import { buildShowcase } from './showcase.js';
 import { HOMES } from './homes.js';
-import { buildLand, ENTRY, FZ } from './land.js';
+import { buildLand, FZ } from './land.js';
 import { buildMarket, SPOTS as MSPOTS, STALL_X, STALL_Z } from './market.js';
 import { buildRoom, RX, RZ, FY, RD, SPOTS } from './room.js';
 import { makeAvatar, LOOKS, DEFAULT_LOOK } from './avatar.js';
 import { drawDeed, RULES, PLOT } from './deed.js';
-import { CROPS, SAPLINGS, FURNITURE, OUTDOOR, SHOPS, LAND, MARKET, SELL_LIMIT, itemInfo } from '../game/catalog.js';
-import { placeProblem } from '../game/rules.js';
+import { CROPS, SAPLINGS, FURNITURE, OUTDOOR, HOUSES, SHOPS, LAND, MARKET, SELL_LIMIT, itemInfo } from '../game/catalog.js';
+import { placeProblem, footprint } from '../game/rules.js';
 import { createLocalBackend } from '../game/backend/local.js';
 import { currentUser } from '../game/auth.js';
 import { createStore } from '../game/store.js';
@@ -68,14 +68,15 @@ window.__onFrame = (dt, m, speed, camera) => {
     tmp.set(RX + (m.x - RX) * .35, FY + 4.6, RZ + RD / 2 + 3.3 + (m.z - RZ) * .25); camP.lerp(tmp, k);
     tmp.set(m.x, FY + .8, m.z - .3); camT.lerp(tmp, k); camera.position.copy(camP); camera.lookAt(camT);
     if (deco) moveGhost(m);
-  } else if (view === 'behind') {
+  } else if (view === 'behind' || edit) {
+    // in Edit land the camera rises and stands back so you can see your land while you arrange it
     avatar.group.visible = true;
-    const D = 3.9, ph = THREE.MathUtils.clamp(.3 - m.pitch * .9, -.05, 1.15), bx = Math.sin(m.yaw), bz = Math.cos(m.yaw);
+    const D = edit ? 7.5 : 3.9, ph = THREE.MathUtils.clamp((edit ? .75 : .3) - m.pitch * .9, edit ? .45 : -.05, 1.15), bx = Math.sin(m.yaw), bz = Math.cos(m.yaw);
     tmp.set(m.x + bx * Math.cos(ph) * D, m.fy + 1.5 + Math.sin(ph) * D, m.z + bz * Math.cos(ph) * D);
     tmp.y = Math.max(tmp.y, window.__height(tmp.x, tmp.z) + .45); camP.lerp(tmp, k);
     camT.lerp(tmp.set(m.x, m.fy + 1.45, m.z), k); camera.position.copy(camP); camera.lookAt(camT);
   } else avatar.group.visible = false;
-  if (edit && edit.item) moveOutGhost(m);
+  if (edit && edit.carry) moveOutGhost(m);
 };
 
 // ---------- what you can use from where you stand ----------
@@ -95,16 +96,18 @@ function findAction(m) {
     else if (lz < -RD / 2 + 1.1 && Math.abs(lx) < .9) a = { text: 'Read your land deed', run: () => showDeed(V.deeds[0]) };
     else { const p = room.nearest(lx, lz); if (p) a = { text: `Pick up the ${FURNITURE[p.item].name.toLowerCase()}`, run: () => act('pickup', { id: p.id }) }; }
   } else {
-    if (edit && edit.item) a = edit.land ? { text: edit.ok ? `Put the ${itemInfo(edit.item).name.toLowerCase()} here · R turns it` : `${edit.why} · R turns it`, run: edit.ok ? putDown : null }
-      : { text: 'Walk onto your land to put it down', run: null };
+    if (edit && edit.carry) { const c = edit.carry;
+      a = edit.land ? { text: edit.ok ? `Put the ${c.name} here · R turns it` : `${edit.why} · R turns it`, run: edit.ok ? putDown : null, alt: c.id ? { text: 'Cancel', run: cancelCarry } : null }
+        : { text: edit.off ? 'Not your land: you can only build on land you own' : 'Walk onto your land to put it down', run: null, alt: c.id ? { text: 'Cancel', run: cancelCarry } : null }; }
     else for (const l of lands) { if (!l.inside(m.x, m.z, 3)) continue; const [lx, lz] = l.local(m.x, m.z), n = l.near(lx, lz); if (!n) continue; const vp = V.plots[l.id];
-      if (edit && vp.mine && n.item) { a = pickUpAction(l, n.item); break; }
+      if (edit) { a = vp.mine && n.item ? editAction(l, n.item) : vp.mine ? null : { text: 'Not your land: you can only build on land you own', run: null }; if (a) break; continue; }
       if (n.type === 'sale') a = { text: `${l.label} for sale · ${fmt(vp.price)} coins`, run: () => openPanel(() => landPanel(l.id)) };
       else if (!vp.mine) a = { text: `${vp.ownerName}'s land`, run: null };
       else if (n.type === 'door') a = { text: 'Go inside your hut', run: goIn };
       else if (n.type === 'bed') a = bedAction(l, n.item);
       else if (n.type === 'tree') a = treeAction(l, n.item);
       else if (n.type === 'deco') a = { text: `Your ${OUTDOOR[n.item.kind].name.toLowerCase()} · Edit land to move it`, run: null };
+      else if (n.type === 'house') a = { text: 'Your hut · the door is at the front · Edit land to move it', run: null };
       break; }
     if (!a && !edit) { const n = market.near(m.x, m.z);
       if (n && n.type === 'shop') a = { text: n.shop === 'general' ? 'General store · buy seeds, sell crops' : 'Home & garden · furniture, beds, lanterns', run: () => openPanel(() => shopPanel(n.shop)) };
@@ -114,8 +117,9 @@ function findAction(m) {
           : s.mine ? { text: `Your stall${s.till ? ` · ${fmt(s.till)} coins to collect` : ''}`, run: () => openPanel(() => stallPanel(n.i)) }
           : { text: `${s.ownerName}'s stall · ${s.sells || 'local produce'}`, run: null }; } }
   }
-  const key = a ? a.text : '';
-  if (key !== (action ? action.text : '')) { $('act').style.display = a ? 'flex' : 'none'; $('act-text').innerHTML = a ? (a.run ? '<kbd>E</kbd>' : '') + esc(a.text) : ''; $('act-btn').style.display = a && a.run ? '' : 'none'; }
+  const key = a ? a.text + (a.alt ? '|' + a.alt.text : '') : '', was = action ? action.text + (action.alt ? '|' + action.alt.text : '') : '';
+  if (key !== was) { $('act').style.display = a ? 'flex' : 'none'; $('act-text').innerHTML = a ? (a.run ? '<kbd>E</kbd>' : '') + esc(a.text) : ''; $('act-btn').style.display = a && a.run ? '' : 'none';
+    $('act-alt').style.display = a && a.alt ? '' : 'none'; if (a && a.alt) $('act-alt').innerHTML = `<kbd>X</kbd>${esc(a.alt.text)}`; }
   action = a;
 }
 function bedAction(l, it) {
@@ -132,13 +136,15 @@ function treeAction(l, it) {
   const t = it.tree;
   return { text: t.stage ? `Your ${treeName(t.kind)} tree` : `Young ${treeName(t.kind)} · grown in ${secs(t.left)}`, run: null };
 }
-// in Edit land: pick things up again (back into your bag)
-function pickUpAction(l, it) {
-  const name = it.type === 'tree' ? `${treeName(it.kind)} tree` : OUTDOOR[it.kind].name.toLowerCase();
-  if (it.type === 'bed' && it.crop && it.crop.stage !== 3) return { text: `Garden bed · harvest it before you move it`, run: null };
-  return { text: it.type === 'tree' ? `Dig up the ${name} (back in your bag as a sapling)` : `Pick up the ${name}`, run: () => act('removeOut', { plot: l.id, id: it.id }) };
+// in Edit land: E picks a thing up to move it (it keeps its crop or growth), X puts it back in your bag
+const thingName = it => it.type === 'house' ? HOUSES[it.kind].name : it.type === 'tree' ? `${treeName(it.kind)} tree` : OUTDOOR[it.kind].name.toLowerCase();
+function editAction(l, it) {
+  const name = thingName(it), growing = it.type === 'bed' && it.crop && it.crop.stage !== 3;
+  const alt = it.type === 'house' ? null : growing ? null : { text: it.type === 'tree' ? 'Dig up (to your bag)' : 'Put in bag', run: () => act('removeOut', { plot: l.id, id: it.id }) };
+  return { text: `Move the ${name}${growing ? ' (the crop moves with it)' : ''}`, run: () => carryItem(l, it), alt };
 }
 function doAction() { if (started && action && action.run && !panelFn) action.run(); }
+function doAlt() { if (started && action && action.alt && !panelFn) action.alt.run(); }
 
 // ---------- doing things: every change goes through the game ----------
 async function act(name, args) { const r = await store.act(name, args); toast(r.msg, !r.ok); return r; }
@@ -200,7 +206,7 @@ function plantPanel(plot, id) {
 // Edit land: what you can put down, from your bag
 function editPanel() {
   const ids = Object.keys(V.bag).filter(id => id.startsWith('o:') || id.startsWith('sapling:'));
-  draw('Edit your land', `<p class="note">Choose something to put down, then walk to where you want it: it shows on the ground in front of you. R turns it, E puts it down. To move or remove something, walk up to it and press E: it goes back into your bag. The path, the hut and the way through to the next plot stay clear.</p>`
+  draw('Edit land', `<p class="note">Arrange your land: walk up to anything (your hut too) and press E to pick it up, walk to where you want it and press E again. R turns it, Esc puts it back. X puts a thing in your bag. You can only build on land you own; the path from the gate and the way through to the next plot stay clear.</p><p class="note">Or choose something from your bag to put down:</p>`
     + (ids.length ? ids.map(id => `<div class="row"><span><b>${V.bag[id]} ×</b> ${esc(itemInfo(id).name)}</span>${btn('Put down', 'putdown', { item: id })}</div>`).join('')
       : '<p>Nothing to put down. Garden beds, lanterns, benches and more are at Home &amp; garden in the market; saplings at the general store.</p>')
     + `<p>${btn('Done editing', 'editdone', {})}</p>`);
@@ -249,30 +255,43 @@ function moveGhost(m) { const lx = m.x - RX - Math.sin(face) * -.85, lz = m.z - 
   deco.ghost.position.set(deco.lx, FY, deco.lz); deco.ghost.rotation.y = deco.rot * Math.PI / 2; deco.ghost.visible = true;
   deco.ghost.traverse(o => { if (o.isMesh) o.material.emissive && o.material.emissive.set(deco.ok ? '#000000' : '#801010'); }); }
 // ---------- editing your land outside ----------
+// edit.carry: what you are carrying: { type, kind, name } and either item (from your bag) or plot + id (moving it)
+const carryOf = item => { const [k, v] = item.split(':'); return { type: k === 'sapling' ? 'tree' : v === 'bed' ? 'bed' : 'deco', kind: v, item, name: itemInfo(item).name.toLowerCase() }; };
 function startEdit(item) { if (indoors) return toast('Go outside to edit your land.');
-  if (edit && edit.land && edit.ghostFor) edit.land.setGhost(null);
-  edit = { item: item || null, rot: 0, land: null, ghostFor: null, ok: false, why: '' };
+  if (edit) dropCarry();
+  edit = { carry: item ? carryOf(item) : null, rot: 0, land: null, ghost: null, ok: false, why: '', off: false };
   $('b-edit').textContent = 'Done editing'; $('b-rot').style.display = item ? 'block' : 'none';
-  if (!item) { openPanel(editPanel); toast('Edit land: walk up to anything and press E to pick it up, or choose something to put down.'); } }
-function stopEdit() { if (edit && edit.land) edit.land.setGhost(null); edit = null; $('b-edit').textContent = 'Edit land'; $('b-rot').style.display = 'none'; }
+  if (!item) { openPanel(editPanel); toast('Edit land: walk up to anything and press E to move it.'); } }
+function stopEdit() { if (edit) dropCarry(); edit = null; $('b-edit').textContent = 'Edit land'; $('b-rot').style.display = 'none'; }
+// stop carrying: the ghost goes, and a thing you were moving shows in its old place again
+function dropCarry() { if (edit.land) edit.land.setGhost(null); lands.forEach(l => l.hold(null)); edit.land = null; edit.ghost = null; edit.carry = null; $('b-rot').style.display = 'none'; }
+function carryItem(l, it) { edit.carry = { type: it.type, kind: it.kind, name: thingName(it), plot: l.id, id: it.id }; edit.rot = it.rot; l.hold(it.id); $('b-rot').style.display = 'block';
+  toast(`Carrying the ${thingName(it)}. Walk to where you want it and press E. R turns it, Esc puts it back.`); }
+function cancelCarry() { dropCarry(); toast('Put it back where it was.'); }
 // the ghost stands on the ground in front of you, on whichever of your plots that is
 function moveOutGhost(m) {
-  const [k, v] = edit.item.split(':'), type = k === 'sapling' ? 'tree' : v === 'bed' ? 'bed' : 'deco', reach = type === 'bed' ? 2.1 : 1.4;
+  const c = edit.carry, f = footprint(c.type, c.kind, 0, 0, edit.rot), reach = Math.max(1.4, Math.max(f.x1 - f.x0, f.z1 - f.z0) / 2 + .9);
   const tx = m.x + Math.sin(face) * reach, tz = m.z + Math.cos(face) * reach;
   const land = lands.find(l => V.plots[l.id].mine && l.inside(tx, tz));
-  if (land !== edit.land) { if (edit.land) edit.land.setGhost(null); edit.land = land || null; edit.ghost = land ? land.setGhost(type, v) : null; }
+  edit.off = !land && lands.some(l => l.inside(tx, tz));
+  if (land !== edit.land) { if (edit.land) edit.land.setGhost(null); edit.land = land || null; edit.ghost = land ? land.setGhost(c.type, c.kind) : null; }
   if (!land) return;
   const [lx, lz] = land.local(tx, tz); edit.x = Math.round(lx * 4) / 4; edit.z = Math.round(lz * 4) / 4;
-  edit.why = placeProblem(land.id, type, v, edit.x, edit.z, edit.rot, land.items) || ''; edit.ok = !edit.why;
+  edit.why = placeProblem(land.id, c.type, c.kind, edit.x, edit.z, edit.rot, land.items, c.id) || ''; edit.ok = !edit.why;
   edit.ghost.move(edit.x, edit.z, edit.rot, edit.ok);
 }
-async function putDown() { const it = edit.item, r = await act('placeOut', { plot: edit.land.id, item: it, x: edit.x, z: edit.z, rot: edit.rot });
-  if (r.ok && !V.bag[it]) { edit.land.setGhost(null); edit.land = null; edit.item = null; $('b-rot').style.display = 'none'; } }
+async function putDown() { const c = edit.carry;
+  if (c.id) { const r = await act('moveOut', { plot: c.plot, id: c.id, toPlot: edit.land.id, x: edit.x, z: edit.z, rot: edit.rot }); if (r.ok && edit) dropCarry(); return; }
+  const r = await act('placeOut', { plot: edit.land.id, item: c.item, x: edit.x, z: edit.z, rot: edit.rot });
+  if (r.ok && edit && !V.bag[c.item]) dropCarry(); }
 async function placeIt() { const r = await act('place', { item: deco.item, x: deco.lx, z: deco.lz, rot: deco.rot }); if (r.ok) stopDeco(); }
 
 // ---------- moving about ----------
 function goIn() { if (edit) stopEdit(); indoors = true; g.place(RX + SPOTS.door[0], RZ + SPOTS.door[1] - .25, 0, 0); camP.set(RX, FY + 4.6, RZ + RD / 2 + 3.3); camT.set(RX, FY + .8, RZ); $('b-deco').style.display = 'block'; $('b-edit').style.display = 'none'; toast('Your hut. Open your bag and press Place to put furniture in.'); }
-function goOut() { if (deco) stopDeco(); indoors = false; $('b-deco').style.display = 'none'; $('b-edit').style.display = ''; const w = starter.world(ENTRY[0], ENTRY[1] + .3); g.place(w[0], w[1], starter.ry + Math.PI, .05); snapCam(); }
+// out of the door, wherever your house stands now, facing away from it
+function goOut() { if (deco) stopDeco(); indoors = false; $('b-deco').style.display = 'none'; $('b-edit').style.display = '';
+  const l = lands.find(l => V.plots[l.id].mine && l.door()) || starter, d = l.door(); if (!d) return go({ to: 9 });
+  const a = d.rot * Math.PI / 2, w = l.world(d.lx + Math.sin(a) * .3, d.lz + Math.cos(a) * .3), yaw = l.ry + a + Math.PI; g.place(w[0], w[1], yaw, .05); face = yaw + Math.PI; snapCam(); }
 async function rest() { const r = await store.act('testSkip', { hours: 8 }); toast(r.ok ? 'You slept for eight game hours. Your crops grew and your stall kept selling.' : r.msg); }
 function showDeed(d) { if (!d) return; drawDeed(deedCanvas, { name: d.name, date: dateOf(d.signedAt), signed: true, land: { no: d.no, plot: d.label, district: d.district } }); room.refreshDeed();
   $('view-img').src = deedCanvas.toDataURL('image/png'); $('view').style.display = 'grid'; g.setPaused(true);
@@ -289,13 +308,14 @@ function hud() { if (!V.me) return; $('coins').textContent = fmt(V.me.coins); $(
 
 addEventListener('keydown', e => { if (!started || e.target.closest('input,select')) return;
   if (e.code === 'Escape' && panelFn) return closePanel();
-  if (e.code === 'KeyE') doAction(); if (e.code === 'KeyV') toggleView(); if (e.code === 'KeyB' && !panelFn) openPanel(bagPanel); if (e.code === 'KeyR' && deco) deco.rot = (deco.rot + 1) % 4; if (e.code === 'KeyR' && edit && edit.item) edit.rot = (edit.rot + 1) % 4;
-  if (e.code === 'Escape' && edit && !panelFn) stopEdit(); });
-$('act-btn').onclick = e => { e.stopPropagation(); doAction(); };
+  if (e.code === 'KeyE') doAction(); if (e.code === 'KeyV') toggleView(); if (e.code === 'KeyB' && !panelFn) openPanel(bagPanel); if (e.code === 'KeyR' && deco) deco.rot = (deco.rot + 1) % 4; if (e.code === 'KeyR' && edit && edit.carry) edit.rot = (edit.rot + 1) % 4;
+  if (e.code === 'KeyX') doAlt();
+  if (e.code === 'Escape' && edit && !panelFn) { if (edit.carry) cancelCarry(); else stopEdit(); } });
+$('act-btn').onclick = e => { e.stopPropagation(); doAction(); }; $('act-alt').onclick = e => { e.stopPropagation(); doAlt(); };
 function toggleView() { view = view === 'behind' ? 'eyes' : 'behind'; prefs.view = view; savePrefs(); hud(); if (view === 'behind') snapCam(); }
 $('b-view').onclick = toggleView; $('b-home').onclick = () => go({ to: 9 }); $('b-market').onclick = () => go({ to: 'market' });
 $('b-bag').onclick = () => openPanel(bagPanel); $('b-deed').onclick = () => openPanel(deedsPanel); $('b-test').onclick = () => openPanel(testPanel);
-$('b-deco').onclick = () => { if (deco) stopDeco(); else openPanel(bagPanel); }; $('b-rot').onclick = () => { if (deco) deco.rot = (deco.rot + 1) % 4; if (edit && edit.item) edit.rot = (edit.rot + 1) % 4; };
+$('b-deco').onclick = () => { if (deco) stopDeco(); else openPanel(bagPanel); }; $('b-rot').onclick = () => { if (deco) deco.rot = (deco.rot + 1) % 4; if (edit && edit.carry) edit.rot = (edit.rot + 1) % 4; };
 $('b-edit').onclick = () => { if (edit) stopEdit(); else startEdit(); };
 $('b-homes').onclick = () => $('homes').classList.toggle('open');
 HOMES.forEach(h => { const b = document.createElement('button'); b.innerHTML = `<b>${h.label[0]}</b><span>${h.label[1]}</span>`;
@@ -303,7 +323,7 @@ HOMES.forEach(h => { const b = document.createElement('button'); b.innerHTML = `
   $('homes').appendChild(b); });
 
 // handy for checking the build from the browser console
-window.__test = { store, goIn, goOut, go, act, openPanel, closePanel, bagPanel, shopPanel, stallPanel, landPanel, boardPanel, startDeco, startEdit, stopEdit, get edit() { return edit; }, lands, market, get action() { return action && action.text; }, get V() { return V; } };
+window.__test = { store, goIn, goOut, go, act, openPanel, closePanel, bagPanel, shopPanel, stallPanel, landPanel, boardPanel, startDeco, startEdit, stopEdit, get edit() { return edit; }, set face(v) { face = v; }, lands, market, get action() { return action && action.text; }, get V() { return V; } };
 
 // ---------- start: new deed, or carry on ----------
 function begin() {
