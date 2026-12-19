@@ -36,7 +36,7 @@ const market = buildMarket();
 const deedCanvas = drawDeed(document.createElement('canvas'), {});
 const room = buildRoom(deedCanvas);
 const T = window.__THREE, me = window.__me;
-const avatar = makeAvatar(T, (V.me && V.me.look) || DEFAULT_LOOK); avatar.group.visible = false; window.__scene.add(avatar.group);
+const avatar = makeAvatar(T, (V.me && V.me.look) || DEFAULT_LOOK, { q: 1.8 }); avatar.group.visible = false; window.__scene.add(avatar.group);
 window.__ok = (x, z) => room.ok(x, z);
 window.__floor = (x, z) => room.floorY(x, z);
 window.g = g;
@@ -345,12 +345,15 @@ function openDeed() {
   $('d-no').textContent = PLOT.no; $('d-land').textContent = `${PLOT.plot}, ${PLOT.district}`; $('d-size').textContent = PLOT.size; $('d-date').textContent = dateOf(Date.now());
   $('rules').innerHTML = RULES.map(r => `<li>${r}</li>`).join('');
   const swatch = (id, key, list, words) => { const el = $(id); el.innerHTML = list.map(v => `<button aria-pressed="${look[key] === v}" data-v="${v}" aria-label="${key} ${v}"${words ? '' : ` style="background:${v}"`}>${words ? v[0].toUpperCase() + v.slice(1) : ''}</button>`).join('');
-    el.onclick = e => { const v = e.target.closest('button')?.dataset.v; if (!v) return; look[key] = v; el.querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', b.dataset.v === v)); pv.av.setLook(look); }; };
-  swatch('o-robe', 'robe', LOOKS.robe); swatch('o-obi', 'obi', LOOKS.obi); swatch('o-hair', 'hair', LOOKS.hair, true); swatch('o-hairCol', 'hairCol', LOOKS.hairCol); swatch('o-hat', 'hat', LOOKS.hat, true);
+    el.onclick = e => { const v = e.target.closest('button')?.dataset.v; if (!v) return; look[key] = v; el.querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', b.dataset.v === v));
+      // a man starts with short hair, a woman with a bun (both can change it)
+      if (key === 'body') { look.hair = v === 'male' ? 'short' : 'bun'; $('o-hair').querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', b.dataset.v === look.hair)); }
+      pv.av.setLook(look); }; };
+  swatch('o-body', 'body', LOOKS.body, true); swatch('o-robe', 'robe', LOOKS.robe); swatch('o-obi', 'obi', LOOKS.obi); swatch('o-hair', 'hair', LOOKS.hair, true); swatch('o-hairCol', 'hairCol', LOOKS.hairCol); swatch('o-hat', 'hat', LOOKS.hat, true);
   const cv = $('preview'), r = new THREE.WebGLRenderer({ canvas: cv, antialias: true, alpha: true }); r.setPixelRatio(Math.min(devicePixelRatio, 2)); r.setSize(cv.clientWidth, cv.clientHeight, false);
   const sc = new THREE.Scene(), cam = new THREE.PerspectiveCamera(30, cv.clientWidth / cv.clientHeight, .1, 20); cam.position.set(0, 1.15, 4.2); cam.lookAt(0, .9, 0);
   sc.add(new THREE.HemisphereLight('#cfd8ff', '#3a2a40', 1.4)); const kl = new THREE.DirectionalLight('#ffe2c0', 1.6); kl.position.set(2, 3, 3); sc.add(kl);
-  const av = makeAvatar(THREE, look); sc.add(av.group);
+  const av = makeAvatar(THREE, look, { q: 1.8 }); sc.add(av.group);
   pv = { r, av, on: true }; const loop = () => { if (!pv || !pv.on) return; av.group.rotation.y += .012; av.update(1 / 60, 0); r.render(sc, cam); requestAnimationFrame(loop); }; loop();
 }
 const canSign = () => { $('sign').disabled = !($('name').value.trim() && $('agree').checked); };
