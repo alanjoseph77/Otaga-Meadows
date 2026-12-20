@@ -63,10 +63,16 @@ window.__onFrame = (dt, m, speed, camera) => {
   findAction(m);
   if (window.__cam) return;                // a fixed camera for screenshots
   const k = 1 - Math.exp(-9 * dt);
+  window.__lens = indoors && view === 'behind' && innerWidth < innerHeight * .8 ? 16 : 0;   // inside, on a phone held upright: see more of the room
   if (indoors) {
-    avatar.group.visible = true;
-    tmp.set(RX + (m.x - RX) * .35, FY + 4.6, RZ + RD / 2 + 3.3 + (m.z - RZ) * .25); camP.lerp(tmp, k);
-    tmp.set(m.x, FY + .8, m.z - .3); camT.lerp(tmp, k); camera.position.copy(camP); camera.lookAt(camT);
+    // inside your home: just behind you, kept within the walls and under the ceiling (or at your eyes)
+    if (view === 'behind') {
+      const D = 2.3, ph = THREE.MathUtils.clamp(.28 - m.pitch * .9, -.05, .9), bx = Math.sin(m.yaw), bz = Math.cos(m.yaw);
+      const c = room.clampCam(m.x + bx * Math.cos(ph) * D, m.z + bz * Math.cos(ph) * D, m.z), d = Math.hypot(c[0] - m.x, c[1] - m.z);
+      camP.lerp(tmp.set(c[0], Math.min(m.fy + 1.45 + Math.sin(ph) * Math.max(d, .5), c[2]), c[1]), k);   // nearer a wall: lower, over the shoulder
+      avatar.group.visible = camP.distanceTo(tmp.set(m.x, m.fy + 1.45, m.z)) > .55;                          // right against a wall: see from your eyes
+      camT.lerp(tmp.set(m.x, m.fy + 1.3, m.z), k); camera.position.copy(camP); camera.lookAt(camT);
+    } else avatar.group.visible = false;
     if (deco) moveGhost(m);
   } else if (edit) {
     // Edit land: looking down on the whole plot from above the gate, like a plan
@@ -332,7 +338,7 @@ addEventListener('pointerup', pointerUp); addEventListener('pointercancel', e =>
 async function placeIt() { const r = await act('place', { item: deco.item, x: deco.lx, z: deco.lz, rot: deco.rot }); if (r.ok) stopDeco(); }
 
 // ---------- moving about ----------
-function goIn() { if (edit) stopEdit(); indoors = true; g.place(RX + SPOTS.door[0], RZ + SPOTS.door[1] - .25, 0, 0); camP.set(RX, FY + 4.6, RZ + RD / 2 + 3.3); camT.set(RX, FY + .8, RZ); $('b-deco').style.display = 'block'; $('b-edit').style.display = 'none'; toast('Your hut. Open your bag and press Place to put furniture in.'); }
+function goIn() { if (edit) stopEdit(); indoors = true; g.place(RX + SPOTS.door[0], RZ + .6, 0, 0); face = Math.PI; camP.set(RX, FY + 1.75, RZ + RD / 2 - .25); camT.set(RX, FY + 1.1, RZ + RD / 2); $('b-deco').style.display = 'block'; $('b-edit').style.display = 'none'; toast('Your hut. Open your bag and press Place to put furniture in.'); }
 // out of the door, wherever your house stands now, facing away from it
 function goOut() { if (deco) stopDeco(); indoors = false; $('b-deco').style.display = 'none'; $('b-edit').style.display = '';
   const l = lands.find(l => V.plots[l.id].mine && l.door()) || starter, d = l.door(); if (!d) return go({ to: 9 });

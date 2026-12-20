@@ -175,7 +175,7 @@ export const ACTIONS = {
   // furniture inside your house
   place(db, uid, { item, x, z, rot }) {
     player(db, uid); const f = String(item).replace(/^f:/, ''); if (!FURNITURE[f]) no('That cannot go in the house.');
-    x = Number(x); z = Number(z); if (!(Math.abs(x) <= 1.6 && Math.abs(z) <= 1.5)) no('It has to stand inside the room.');
+    x = Number(x); z = Number(z); if (!(Math.abs(x) <= 2.0 && Math.abs(z) <= 1.6)) no('It has to stand inside the room.');   // room.js PLACE
     take(db, uid, 'f:' + f, 1); const h = db.homes[uid]; const id = 'p' + db.meta.seq++;
     h.placed.push({ id, item: f, x: Math.round(x * 4) / 4, z: Math.round(z * 4) / 4, rot: int(rot, 0, 3) }); return `Placed the ${FURNITURE[f].name.toLowerCase()}.`;
   },

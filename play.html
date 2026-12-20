@@ -52,6 +52,7 @@ button:focus-visible,input:focus-visible{outline:2px solid #ffd66b;outline-offse
 #top{position:fixed;left:12px;top:12px;z-index:20;padding:10px 14px;display:flex;gap:14px;align-items:center}
 #top b{color:#ffd66b}
 #menu{position:fixed;right:12px;top:12px;z-index:20;display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end;max-width:70vw}
+@media (max-width:600px){#menu{max-width:calc(100vw - 186px)}}
 #homes{position:fixed;right:12px;top:66px;z-index:21;display:none;flex-direction:column;gap:6px;max-height:70vh;overflow:auto}
 #homes.open{display:flex}
 #homes button{display:flex;gap:10px;align-items:baseline;background:rgba(16,12,28,.86);color:#fff;border:1px solid rgba(255,255,255,.14);border-radius:10px;padding:9px 12px;font-size:14px;text-align:left;min-height:40px}

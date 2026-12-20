@@ -1047,6 +1047,7 @@ function head(dt){
   tilt+=((still?0:side*.25-slide*.006)-tilt)*ease(8,dt);
   var lens=baseFov();
   if(innerWidth<innerHeight*.8&&house.inside(me))lens+=16;
+  if(window.__lens)lens+=window.__lens;   // the page can widen the lens (e.g. inside a small room)
   if(tour&&tour.at)lens-=14;
   if(boxNear>=0&&(notes[boxNear].t>=0||openNote===boxNear))lens-=12;
   if(!still)lens+=7*ss(3.3,6,speed);
