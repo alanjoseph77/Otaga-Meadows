@@ -118,15 +118,16 @@ export function buildLand(id) {
   function wallsFor(it) { const f = footprint(it.type, it.kind, it.x, it.z, it.rot), w = f.x1 - f.x0, d = f.z1 - f.z0, r = Math.min(w, d) / 2, long = Math.max(w, d), n = Math.max(1, Math.round(long / (2 * r))), out = [];
     for (let k = 0; k < n; k++) { const t = n === 1 ? .5 : (k + .5) / n, lx = w >= d ? f.x0 + w * t : it.x, lz = w >= d ? it.z : f.z0 + d * t, wp = world(lx, lz); window.__block(wp[0], wp[1], r); out.push(wp); } return out; }
   // a home with its gravel round it, facing +z; the house stands back so the door step is on the gravel
-  const HUT_BACK = -.4;
+  // (every home in HOUSES: its size, where it stands back on its gravel, its walls and door step)
   function houseModel(kind) { const grp = new T.Group(), H = HOUSES[kind];
     plane(H.w, H.d, 0, .07, 0, mats.gravel, H.w / 1.8, H.d / 1.8, grp);
-    const h = makeHouse(T, kind, {}); h.position.z = HUT_BACK; grp.add(h);
+    const h = makeHouse(T, kind, {}); h.position.z = H.back; h.scale.setScalar(H.s || 1); h.traverse(m => { if (m.isMesh && !(m.material && m.material.transparent)) m.castShadow = m.receiveShadow = true; }); grp.add(h);
     const st = add(new T.CylinderGeometry(.34, .38, .1, 9), mats.stone, H.door[0], .1, H.door[1] - .2, grp); st.scale.set(1.3, 1, .8);
     return grp; }
-  // the house walls: a ring of round walls round the hut (its door is on the +z side)
-  function houseWalls(it) { const out = [], put = (px, pz) => { const [lx, lz] = itemPoint(it, px, HUT_BACK + pz), wp = world(lx, lz); window.__block(wp[0], wp[1], .45); out.push(wp); };
-    for (let x = -2.1; x <= 2.11; x += .5) { put(x, -2); put(x, 2.3); } for (let z = -2; z <= 2.31; z += .5) { put(-2.1, z); put(2.1, z); } return out; }
+  // the house walls: a ring of round walls along its wall box (its door is on the +z side)
+  function houseWalls(it) { const out = [], put = (px, pz) => { const [lx, lz] = itemPoint(it, px, pz), wp = world(lx, lz); window.__block(wp[0], wp[1], .45); out.push(wp); };
+    const [x0, x1, z0, z1] = HOUSES[it.kind].walls, nx = Math.ceil((x1 - x0) / .5), nz = Math.ceil((z1 - z0) / .5);
+    for (let k = 0; k <= nx; k++) { const x = x0 + (x1 - x0) * k / nx; put(x, z0); put(x, z1); } for (let k = 1; k < nz; k++) { const z = z0 + (z1 - z0) * k / nz; put(x0, z); put(x1, z); } return out; }
   function makeObj(it) {
     const o = { key: [it.type, it.kind, it.x, it.z, it.rot].join(), walls: [] };
     if (it.type === 'house') { o.grp = houseModel(it.kind); o.grp.position.set(it.x, 0, it.z); o.grp.rotation.y = it.rot * Math.PI / 2; itemsG.add(o.grp); o.walls = houseWalls(it); return o; }
@@ -214,7 +215,7 @@ export function buildLand(id) {
     if (own !== isOwned) { isOwned = own;
       if (own) { if (wild) { g.remove(wild); wild = null; } buildOwned(); } else buildWild(); }
     if (own) {
-      setSign(`${L.label.toUpperCase()} · ${L.district.toUpperCase()}`, `${vp.ownerName || 'Someone'}'s land`, `16 m × 14 m · ${(vp.items || []).some(i => i.type === 'house') ? 'small hut · ' : ''}${(vp.items || []).filter(i => i.type === 'bed').length} beds`, true);
+      setSign(`${L.label.toUpperCase()} · ${L.district.toUpperCase()}`, `${vp.ownerName || 'Someone'}'s land`, `16 m × 14 m · ${(vp.items || []).filter(i => i.type === 'house').map(i => HOUSES[i.kind].name.toLowerCase() + ' · ').join('')}${(vp.items || []).filter(i => i.type === 'bed').length} beds`, true);
       syncItems(vp.items || []);
     } else if (!L.price) setSign(`${L.label.toUpperCase()} · ${L.district.toUpperCase()}`, 'Free plot', 'claim it with a land deed', false);
     else setSign(`FOR SALE · ${L.label.toUpperCase()}`, `${L.price.toLocaleString()} coins`, '16 m × 14 m · walk up and press E', false);
@@ -225,7 +226,7 @@ export function buildLand(id) {
     if (!isOwned) return Math.abs(lx) < FX + 1 && lz > FZ - 1.5 && lz < FZ + 2.5 && Math.abs(lx) < 2.5 ? { type: 'sale' } : null;
     const d = door(); if (d && Math.hypot(lx - d.lx, lz - d.lz) < 1.3) return { type: 'door', item: items.find(it => it.type === 'house') };
     let best = null, bd = .8;
-    items.forEach(it => { if (it.type === 'house') { const H = HOUSES[it.kind], p = itemPoint(it, 0, HUT_BACK); if (Math.hypot(lx - p[0], lz - p[1]) < 3.2 && bd > .5) { bd = .5; best = { type: 'house', id: it.id, item: it }; } return; } const f = footprint(it.type, it.kind, it.x, it.z, it.rot), d = Math.hypot(Math.max(0, f.x0 - lx, lx - f.x1), Math.max(0, f.z0 - lz, lz - f.z1)); if (d < bd) { bd = d; best = { type: it.type, id: it.id, item: it }; } });
+    items.forEach(it => { if (it.type === 'house') { const W = HOUSES[it.kind].walls, p = itemPoint(it, (W[0] + W[1]) / 2, (W[2] + W[3]) / 2); if (Math.hypot(lx - p[0], lz - p[1]) < Math.max(W[1] - W[0], W[3] - W[2]) / 2 + 1 && bd > .5) { bd = .5; best = { type: 'house', id: it.id, item: it }; } return; } const f = footprint(it.type, it.kind, it.x, it.z, it.rot), d = Math.hypot(Math.max(0, f.x0 - lx, lx - f.x1), Math.max(0, f.z0 - lz, lz - f.z1)); if (d < bd) { bd = d; best = { type: it.type, id: it.id, item: it }; } });
     return best;
   }
   const inside = (x, z, m = 0) => { const [lx, lz] = local(x, z); return Math.abs(lx) < FX + m && Math.abs(lz) < FZ + m; };

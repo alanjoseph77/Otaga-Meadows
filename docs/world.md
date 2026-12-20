@@ -86,8 +86,8 @@ Players upgrade with game coins only.
 | 4 | Town house (machiya) | 2 floors, lattice front | 12,000 | Level 10 | `machiya` |
 | 5 | Tea house (chashitsu) | 1 room + tiny garden, round window | 20,000 | Level 15 | `tea` |
 | 6 | Veranda house | Surprise-house style, 4 red posts, railings | 25,000 | Level 18 | `veranda` |
-| 7 | Big house (yashiki) | 4 rooms, gate, veranda | 50,000 | 2 x 2 plots | `big` |
-| 8 | Two-roof pavilion | 2 floors, red balcony | 80,000 | Level 25, 2 x 2 plots | `pavilion` |
+| 7 | Big house (yashiki) | 4 rooms, gate, veranda | 50,000 | Level 20, all 3 plots (the test build has 3 plots in a row) | `big` |
+| 8 | Two-roof pavilion | 2 floors, red balcony | 80,000 | Level 25, all 3 plots | `pavilion` |
 | Extra | Storehouse (kura) | More bag space | 3,000 | Any house | `kura` |
 
 Small upgrades between steps: roof colour, wall colour, noren curtain, rooms, decorations. Pictures: `docs/images/village-house-designs.jpg`, `docs/images/village-red-eave-houses.jpg`.

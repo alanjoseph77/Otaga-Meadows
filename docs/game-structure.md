@@ -41,6 +41,9 @@ Each action becomes one callable Cloud Function running the same code in a Fires
 | `placeOut`, `removeOut` | Put a garden bed, a tree (sapling) or a garden thing anywhere free on your land; pick it up again into your bag (a tree comes back as a sapling; a bed only when nothing is growing; never the house). `placeProblem` in rules.js checks the spot (fence, path, way through, other things) on both sides |
 | `sellBack` | A shop buys back what it sells (seeds, saplings, furniture, garden things) at `RESALE` (half) of the price |
 | `moveOut` | Move anything on your land, the house included, to another free spot on it or onto another plot you own; a bed keeps its crop, a tree its growth. Both plots must be yours |
+| `home` | Build a new home (coins, level, `allLand` for the big house and the pavilion) or move back into one you own, free. It goes where the house stands, or the nearest free ground; if none, on the house's plot with the fewest things put into your bag (never a bed with a crop). Sizes, walls and doors in `HOUSES` |
+| (every action) `progress` | After each action and each view: finished goals (`GOALS`, one at a time) pay their coins and XP, and level ups are noted. XP comes from planting, watering, harvesting, selling, stall sales, putting things down, furniture, land, a stall and a home (`XP`); `LEVEL_XP(L)` is the XP for level L. Seeds, saplings, furniture, garden things (`lv`), the stall and the land next door (`UNLOCK`) need a level |
+| `testXP` | Test build only: +500 XP |
 | `buy` | Seeds and saplings (general store), furniture and garden things (Home & garden) |
 | `sell` | To the general store, at once, at 70% of the fair price; 300 a day |
 | `buyPlot` | Land that touches yours, with a new deed (Plot 13: 2,000; Plot 14: 2,500) |

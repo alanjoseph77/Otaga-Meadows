@@ -47,12 +47,12 @@ export function footprint(type, kind, x, z, rot) {
 }
 // a point (px, pz) of an item, turned and moved with it, in plot coordinates
 export function itemPoint(it, px, pz) { const a = it.rot * Math.PI / 2, c = Math.cos(a), s = Math.sin(a); return [it.x + px * c + pz * s, it.z - px * s + pz * c]; }
-const overlap = (a, b, gap = 0) => a.x0 < b.x1 + gap && b.x0 < a.x1 + gap && a.z0 < b.z1 + gap && b.z0 < a.z1 + gap;
+export const overlaps = (a, b, gap = 0) => a.x0 < b.x1 + gap && b.x0 < a.x1 + gap && a.z0 < b.z1 + gap && b.z0 < a.z1 + gap;
 // Why an item cannot go at (x, z) on a plot, or null if it can. items: what is there already; skip: an item id to ignore.
 export function placeProblem(plotId, type, kind, x, z, rot, items, skip) {
   const r = footprint(type, kind, x, z, rot), G = PLOT_GEO;
   if (r.x0 < -G.fx + G.margin || r.x1 > G.fx - G.margin || r.z0 < -G.fz + G.margin || r.z1 > G.fz - G.margin) return 'Too close to the fence.';
-  for (const k of keepClear(plotId)) if (overlap(r, k)) return `Keep ${k.why} clear.`;
-  for (const it of items) if (it.id !== skip && overlap(r, footprint(it.type, it.kind, it.x, it.z, it.rot), .12)) return 'Something is already there.';
+  for (const k of keepClear(plotId)) if (overlaps(r, k)) return `Keep ${k.why} clear.`;
+  for (const it of items) if (it.id !== skip && overlaps(r, footprint(it.type, it.kind, it.x, it.z, it.rot), .12)) return 'Something is already there.';
   return null;
 }

@@ -11,9 +11,15 @@ button:focus-visible,input:focus-visible{outline:2px solid #ffd66b;outline-offse
 .btn{background:#ffd66b;color:#2a1d05;border:0;border-radius:12px;padding:12px 22px;font-size:16px;font-weight:700;min-height:46px}
 .btn:disabled{opacity:.4;cursor:not-allowed}
 .ghost{background:rgba(255,255,255,.08);color:#fff;border:1px solid rgba(255,255,255,.18);border-radius:12px;padding:10px 16px;font-size:14px;font-weight:600;min-height:44px}
-#start{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);width:min(460px,90vw);padding:28px 26px 24px;text-align:center;z-index:10}
-#start h1{margin:0 0 6px;font-size:28px}#start p{margin:0 0 20px;opacity:.8;font-size:15px;line-height:1.5}
-#start .row{display:flex;gap:10px;justify-content:center;flex-wrap:wrap}
+#start{position:fixed;inset:0;z-index:10;display:grid;place-items:center;text-align:center;padding:20px;background:radial-gradient(ellipse at 50% 55%,rgba(5,6,15,0) 30%,rgba(5,6,15,.78) 100%)}
+#start .inner{max-width:520px}
+#start h1{margin:0;font:700 clamp(40px,8vw,68px)/1.05 Georgia,serif;letter-spacing:.02em;color:#fff6dc;text-shadow:0 0 30px rgba(255,214,107,.45),0 2px 12px rgba(0,0,0,.6)}
+#start .line{width:140px;height:2px;margin:16px auto;background:linear-gradient(90deg,transparent,#ffd66b,transparent)}
+#start p{margin:0 auto 26px;opacity:.88;font-size:16px;line-height:1.55;max-width:440px;text-shadow:0 1px 6px rgba(0,0,0,.7)}
+#start .row{display:flex;gap:12px;justify-content:center;flex-wrap:wrap}
+#start .btn{font-size:18px;padding:14px 34px;border-radius:14px;box-shadow:0 0 30px rgba(255,214,107,.35)}
+#start .foot{margin-top:22px;font-size:12.5px;opacity:.55}
+#howto{display:none;margin:18px auto 0;max-width:440px;text-align:left;padding:14px 18px;font-size:14px;line-height:1.55}#howto.open{display:block}#howto b{color:#ffd66b}
 .tag{display:inline-block;font-size:12px;font-weight:700;letter-spacing:.04em;color:#ffd66b;margin-bottom:10px}
 /* the deed card */
 #deed{position:fixed;inset:0;z-index:12;display:none;overflow:auto;padding:20px;background:rgba(4,5,12,.55)}
@@ -47,38 +53,79 @@ button:focus-visible,input:focus-visible{outline:2px solid #ffd66b;outline-offse
 #seal.on{animation:stamp .45s cubic-bezier(.2,1.6,.4,1) forwards}
 @keyframes stamp{to{transform:rotate(-8deg) scale(1);opacity:1}}
 @media(max-width:760px){#deed .wrap{grid-template-columns:minmax(0,1fr)}#preview{height:200px}#sheet{padding:20px 16px}#seal{right:16px;bottom:96px;width:84px;height:84px;font-size:42px}}
-/* in-game HUD */
+/* in-game HUD: lacquer and gold */
+:root{--gold:#ffd66b;--gold2:#d9a441;--ink:rgba(14,11,26,.84);--line:rgba(255,214,107,.22)}
 #hud{display:none}
-#top{position:fixed;left:12px;top:12px;z-index:20;padding:10px 14px;display:flex;gap:14px;align-items:center}
-#top b{color:#ffd66b}
-#menu{position:fixed;right:12px;top:12px;z-index:20;display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end;max-width:70vw}
-@media (max-width:600px){#menu{max-width:calc(100vw - 186px)}}
-#homes{position:fixed;right:12px;top:66px;z-index:21;display:none;flex-direction:column;gap:6px;max-height:70vh;overflow:auto}
-#homes.open{display:flex}
-#homes button{display:flex;gap:10px;align-items:baseline;background:rgba(16,12,28,.86);color:#fff;border:1px solid rgba(255,255,255,.14);border-radius:10px;padding:9px 12px;font-size:14px;text-align:left;min-height:40px}
-#homes button b{color:#ffd66b;font-size:11px;min-width:54px}
-#act{position:fixed;left:50%;bottom:26px;transform:translateX(-50%);z-index:20;display:none;align-items:center;gap:12px;padding:8px 8px 8px 16px;max-width:calc(100vw - 24px)}
+.ico{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;display:block}
+#top{position:fixed;left:12px;top:12px;z-index:20;padding:8px 14px 8px 8px;display:flex;gap:10px;align-items:center;min-width:230px;border-color:var(--line)}
+#lv{width:44px;height:44px;border-radius:50%;display:grid;place-items:center;background:radial-gradient(circle at 35% 30%,#fff1b8,#e0a83c 55%,#8a5a18);color:#2a1605;font:800 18px Georgia,serif;box-shadow:0 0 0 2px rgba(255,214,107,.35),0 2px 10px rgba(0,0,0,.4);flex:none}
+.who-box{flex:1;min-width:0}
+.who-line{display:flex;justify-content:space-between;gap:12px;align-items:baseline;font-size:15px}
+#who{font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.coins{display:flex;align-items:center;gap:5px;font-weight:800;color:var(--gold)}
+.coins i{width:14px;height:14px;border-radius:50%;background:radial-gradient(circle at 35% 35%,#fff3b0,#d9a441 60%,#8a6420);box-shadow:0 0 6px rgba(255,214,107,.6)}
+.bar{height:6px;border-radius:4px;background:rgba(255,255,255,.12);overflow:hidden;margin-top:6px}.bar i{display:block;height:100%;width:0;background:linear-gradient(90deg,#d9a441,#ffe9a0);border-radius:4px;transition:width .6s}
+#xp-text{font-size:11px;opacity:.65;display:block;margin-top:3px}
+#goal{position:fixed;left:12px;top:88px;z-index:19;width:min(300px,calc(100vw - 24px));padding:10px 14px 12px;text-align:left;color:#f4f0ff;border-color:var(--line);display:none}
+#goal small{font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:var(--gold);font-weight:700}
+#goal b{display:block;font:700 16px Georgia,serif;margin-top:2px}
+#goal p{margin:6px 0 0;font-size:13px;line-height:1.4;opacity:.8}
+#goal .gd{float:right;font-size:12px;color:var(--gold);font-weight:700}
+#goal.pulse{animation:pulse 1.2s ease 2}@keyframes pulse{50%{box-shadow:0 0 0 3px rgba(255,214,107,.6)}}
+#corner{position:fixed;right:12px;top:12px;z-index:20;display:flex;gap:8px}
+.icon{width:46px;height:46px;display:grid;place-items:center;padding:0;color:#fff;background:var(--ink);border:1px solid rgba(255,255,255,.16);border-radius:14px;backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px)}
+.icon:hover,#dock button:hover{border-color:var(--gold);color:var(--gold)}
+#dock{position:fixed;left:50%;bottom:12px;transform:translateX(-50%);z-index:20;display:flex;gap:4px;padding:6px;border-radius:20px;background:var(--ink);border:1px solid var(--line);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);box-shadow:0 6px 24px rgba(0,0,0,.35)}
+#dock button{position:relative;display:flex;flex-direction:column;align-items:center;gap:3px;min-width:66px;padding:7px 6px 6px;background:transparent;color:#f4f0ff;border:1px solid transparent;border-radius:14px;font-size:11.5px;font-weight:600}
+#dock button[aria-pressed=true]{background:rgba(255,214,107,.16);color:var(--gold);border-color:rgba(255,214,107,.4)}
+#dock em{position:absolute;top:2px;right:8px;font-style:normal;background:var(--gold);color:#2a1d05;border-radius:9px;padding:0 5px;font-size:10.5px;font-weight:800;min-width:16px;text-align:center}
+#dock em.dot{width:9px;height:9px;min-width:0;padding:0;border-radius:50%;background:#ff7a59;box-shadow:0 0 8px #ff7a59}
+#travel{position:fixed;left:50%;bottom:88px;transform:translateX(-50%);z-index:22;display:none;flex-direction:column;gap:6px;padding:10px;width:min(300px,92vw);max-height:60vh;overflow:auto}
+#travel.open{display:flex}
+#travel>button,#homes button{display:flex;gap:10px;align-items:center;background:rgba(255,255,255,.05);color:#fff;border:1px solid rgba(255,255,255,.12);border-radius:12px;padding:10px 12px;font-size:14.5px;text-align:left;min-height:44px}
+#travel>button:hover,#homes button:hover{border-color:var(--gold)}
+#travel>button small{margin-left:auto;opacity:.55;font-size:12px}
+#homes{display:none;flex-direction:column;gap:5px;padding-left:10px}#homes.open{display:flex}
+#homes button b{color:var(--gold);font-size:11px;min-width:54px}
+#act{position:fixed;left:50%;bottom:96px;transform:translateX(-50%);z-index:20;display:none;align-items:center;gap:10px;padding:7px 7px 7px 16px;max-width:calc(100vw - 24px);border-color:var(--line)}
 #act span{font-size:15px}
-#editbar{position:fixed;left:50%;bottom:84px;transform:translateX(-50%);z-index:20;display:none;align-items:center;gap:8px;padding:6px 8px;white-space:nowrap}#editbar b{font-size:14px;padding:0 4px}
-body.editing #pad,body.editing #keys{display:none!important}body.editing #menu>button:not(#b-edit):not(#b-bag):not(#b-rot){display:none}body.editing #world canvas{cursor:grab;touch-action:none}
-@media (pointer:coarse){#editbar{bottom:84px}body.editing #act{bottom:26px}}
+#b-rot{position:fixed;left:50%;bottom:156px;transform:translateX(-50%);z-index:20;display:none;align-items:center;gap:6px}
+#editbar{position:fixed;left:50%;bottom:156px;transform:translateX(-50%);z-index:20;display:none;align-items:center;gap:8px;padding:6px 8px;white-space:nowrap}#editbar b{font-size:14px;padding:0 4px}
+body.editing #editbar~#b-rot,body.editing #b-rot{bottom:212px}
+body.editing #pad,body.editing #keys,body.editing #goal{display:none!important}body.editing #dock button:not(#b-edit):not(#b-bag){display:none}body.editing #world canvas{cursor:grab;touch-action:none}
 #act kbd{background:rgba(255,255,255,.14);border-radius:6px;padding:2px 7px;font:700 13px system-ui;margin-right:4px}
-#toast{position:fixed;left:50%;top:76px;transform:translateX(-50%);z-index:40;padding:10px 16px;font-size:15px;display:none;max-width:calc(100vw - 24px);text-align:center}
-#keys{position:fixed;left:12px;bottom:12px;z-index:20;font-size:13px;opacity:.7;text-shadow:0 1px 3px #000}
-#pad{display:none;position:fixed;left:26px;bottom:30px;width:110px;height:110px;border-radius:50%;background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.2);z-index:20;touch-action:none}
-#pad i{position:absolute;left:35px;top:35px;width:40px;height:40px;border-radius:50%;background:rgba(255,255,255,.35)}
-@media (pointer:coarse){#pad{display:block}#keys{display:none}#act{bottom:150px}}
+#toast{position:fixed;left:50%;top:76px;transform:translateX(-50%);z-index:40;padding:10px 16px;font-size:15px;display:none;max-width:min(560px,calc(100vw - 24px));text-align:center;border-color:var(--line)}
+#keys{position:fixed;left:12px;bottom:14px;z-index:19;font-size:12.5px;opacity:.6;text-shadow:0 1px 3px #000;max-width:calc(50vw - 230px)}
+#pad{display:none;position:fixed;left:22px;bottom:96px;width:118px;height:118px;border-radius:50%;background:rgba(255,255,255,.07);border:1px solid rgba(255,214,107,.28);z-index:20;touch-action:none}
+#pad i{position:absolute;left:37px;top:37px;width:44px;height:44px;border-radius:50%;background:radial-gradient(circle at 35% 35%,rgba(255,240,200,.75),rgba(217,164,65,.55))}
+#banner{position:fixed;left:50%;top:22%;transform:translate(-50%,-50%) scale(.8);z-index:45;text-align:center;pointer-events:none;opacity:0;padding:18px 34px 20px;border-radius:22px;background:radial-gradient(ellipse at center,rgba(20,14,34,.92),rgba(20,14,34,.75));border:1px solid rgba(255,214,107,.45);box-shadow:0 0 60px rgba(255,214,107,.25);min-width:260px}
+#banner.on{animation:ban 3.8s ease forwards}
+@keyframes ban{0%{opacity:0;transform:translate(-50%,-50%) scale(.8)}8%{opacity:1;transform:translate(-50%,-50%) scale(1.04)}14%{transform:translate(-50%,-50%) scale(1)}85%{opacity:1}100%{opacity:0;transform:translate(-50%,-56%) scale(1)}}
+#banner small{display:block;font-size:12px;letter-spacing:.16em;text-transform:uppercase;color:var(--gold);font-weight:800}
+#banner b{display:block;font:700 28px Georgia,serif;margin:6px 0 4px;color:#fff6dc;text-shadow:0 0 18px rgba(255,214,107,.5)}
+#banner span{font-size:14px;opacity:.85}
 #view{position:fixed;inset:0;z-index:30;display:none;place-items:center;background:rgba(4,5,12,.7);padding:20px}
 #view img{max-width:min(900px,100%);max-height:80vh;border-radius:6px;display:block}
 #view .ghost{margin:12px auto 0;display:block}
-#testnote{position:fixed;right:12px;bottom:12px;font-size:12px;opacity:.6;z-index:5}
+#testnote{position:fixed;right:12px;bottom:14px;font-size:11.5px;opacity:.5;z-index:5;max-width:calc(50vw - 230px);text-align:right}
 #toast.bad{border-color:#ff8a6b;color:#ffd0c0}
-#bag-n{background:#ffd66b;color:#2a1d05;border-radius:9px;padding:0 6px;font-size:12px;margin-left:4px}
-#b-deco,#b-rot{display:none}
+@media (pointer:coarse),(max-width:700px){
+  #pad{display:block}#keys{display:none}#testnote{display:none}
+  #dock{left:0;right:0;bottom:0;transform:none;border-radius:18px 18px 0 0;justify-content:space-around;padding:6px 4px calc(6px + env(safe-area-inset-bottom))}
+  #dock button{min-width:0;flex:1;padding:6px 2px;font-size:10.5px}
+  #act{left:auto;right:10px;transform:none;bottom:86px;max-width:calc(100vw - 170px);flex-wrap:wrap;padding:8px 8px 8px 12px}#act span{font-size:14px}
+  #editbar{bottom:150px}#b-rot{left:auto;right:10px;transform:none;bottom:150px}body.editing #b-rot{bottom:206px}body.editing #act{left:50%;right:auto;transform:translateX(-50%);bottom:86px;max-width:calc(100vw - 20px)}
+  #travel{bottom:78px}
+  #top{min-width:0;max-width:calc(100vw - 132px);padding:6px 10px 6px 6px}#lv{width:38px;height:38px;font-size:16px}#xp-text{display:none}
+  #goal{top:72px;width:min(260px,calc(100vw - 24px));padding:8px 12px 10px}#goal b{font-size:14.5px}#goal p{display:none}#goal.open p{display:block}
+  .icon{width:42px;height:42px}
+}
 /* panels: bag, shops, stall, land, prices */
-#panel{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);width:min(560px,94vw);max-height:84vh;display:none;z-index:25;overflow:hidden}
+#panel{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);width:min(580px,94vw);max-height:84vh;display:none;z-index:25;overflow:hidden;border-color:var(--line);box-shadow:0 20px 60px rgba(0,0,0,.5)}
+#panel::before{content:'';display:block;height:3px;background:linear-gradient(90deg,transparent,var(--gold),transparent);opacity:.7}
+#panel.open{animation:pop .18s ease}@keyframes pop{from{opacity:0;transform:translate(-50%,-48%) scale(.97)}}
 #panel header{display:flex;align-items:center;justify-content:space-between;padding:14px 16px 8px}
-#panel h2{margin:0;font-size:20px}
+#panel h2{margin:0;font:700 21px Georgia,serif;color:#fff6dc}
 #p-body{padding:0 16px 16px;overflow:auto;max-height:calc(84vh - 60px)}
 #p-body h3{font-size:13px;letter-spacing:.05em;text-transform:uppercase;color:#ffd66b;margin:16px 0 6px}
 #p-body p{line-height:1.45;margin:8px 0}
@@ -101,15 +148,38 @@ body.editing #pad,body.editing #keys{display:none!important}body.editing #menu>b
 #p-body .paper dl{display:grid;grid-template-columns:90px minmax(0,1fr);gap:4px 10px}#p-body .paper dt{color:#7a6448}#p-body .paper dd{margin:0;font-weight:700}
 #p-body .paper .btn{background:#8a2f2a;color:#fff6ec}#p-body .paper .warn{color:#a8321f}
 #p-body .paper label.agree{display:flex;gap:8px;align-items:center;margin:10px 0}#p-body .paper small{display:block;margin-top:6px;color:#7a6448}
+
+#p-body .card{display:flex;gap:12px;align-items:center;padding:10px;border:1px solid rgba(255,255,255,.1);border-radius:14px;margin:8px 0;background:rgba(255,255,255,.03)}
+#p-body .card.now{border-color:rgba(255,214,107,.55);background:rgba(255,214,107,.08)}
+#p-body .card.locked{opacity:.6}
+#p-body .card .pic{width:64px;height:52px;border-radius:10px;flex:none;display:grid;place-items:center;background:radial-gradient(circle at 50% 30%,#2e2850,#141024);color:var(--gold)}
+#p-body .card .txt{flex:1;min-width:0}#p-body .card .txt b{display:block;font-size:15.5px}#p-body .card .txt small{opacity:.68;font-size:12.5px}
+#p-body .pill{display:inline-block;font-size:11px;font-weight:800;letter-spacing:.04em;padding:3px 8px;border-radius:9px;background:rgba(255,214,107,.16);color:var(--gold)}
+#p-body .pill.grey{background:rgba(255,255,255,.1);color:#ddd}
+#p-body .goal-row{display:flex;gap:10px;align-items:flex-start;padding:9px 0;border-top:1px solid rgba(255,255,255,.08)}
+#p-body .goal-row i{flex:none;width:22px;height:22px;border-radius:50%;border:2px solid rgba(255,255,255,.25);display:grid;place-items:center;font-style:normal;font-size:12px;font-weight:800}
+#p-body .goal-row.done i{background:var(--gold);border-color:var(--gold);color:#2a1d05}#p-body .goal-row.done{opacity:.6}
+#p-body .goal-row.cur i{border-color:var(--gold);box-shadow:0 0 8px rgba(255,214,107,.6)}
+#p-body .goal-row b{display:block;font-size:15px}#p-body .goal-row small{opacity:.7;font-size:12.5px;line-height:1.35;display:block}
+#p-body .seg{display:inline-flex;border:1px solid rgba(255,255,255,.18);border-radius:11px;overflow:hidden}
+#p-body .row>span.seg{flex-wrap:nowrap;flex:none}
+@media (max-width:480px){#p-body .seg button{padding:7px 9px!important;font-size:12.5px!important}#p-body .row small{display:block}}
+#p-body .seg button{background:transparent;color:#fff;border:0;padding:8px 12px;font-size:13.5px;min-height:36px}#p-body .seg button[aria-pressed=true]{background:var(--gold);color:#2a1d05;font-weight:700}
+#p-body input[type=range]{width:150px;accent-color:#ffd66b}
+#p-body .lock{color:#ffb09a;font-size:12.5px}
 </style></head><body>
 <div id="world"></div>
 
-<div class="panel" id="start">
-  <span class="tag">TEST BUILD</span>
+<div id="start"><div class="inner">
+  <span class="tag">A COZY JAPANESE VILLAGE</span>
   <h1 id="st-title">Otaga Meadows</h1>
-  <p id="st-text">Claim your free plot, grow crops, sell them at the market, and buy land, a stall and things for your home. All with game coins you earn.</p>
-  <div class="row" id="st-buttons"><button class="btn" id="claim">Get my free plot</button></div>
-</div>
+  <div class="line"></div>
+  <p id="st-text">Claim your free plot under the moon. Grow crops, sell them at the market, build a better home and buy the land next door, all with coins you earn.</p>
+  <div class="row" id="st-buttons"><button class="btn" id="claim">Start playing</button></div>
+  <div class="row" style="margin-top:12px"><button class="ghost" id="st-how">How to play</button></div>
+  <div class="panel" id="howto"><b>Walk</b> with W A S D (or the joystick on a phone), drag to look around.<br><b>Use</b> things with E or the Use button: plant, water and harvest your beds.<br><b>Sell</b> your harvest at the market street, open a stall, and buy seeds, furniture and garden things.<br><b>Goals</b> guide your first days; a gold arrow shows where to go.<br><b>Level up</b> to unlock new crops, land and 7 bigger homes.</div>
+  <div class="foot">Test build · saved in this browser · Google sign-in comes later</div>
+</div></div>
 
 <div id="deed"><div class="wrap">
   <section class="panel" id="look">
@@ -142,24 +212,24 @@ body.editing #pad,body.editing #keys{display:none!important}body.editing #menu>b
 </div></div>
 
 <div id="hud">
-  <div class="panel" id="top"><span id="who"></span><span>Coins <b id="coins">0</b></span></div>
-  <div id="menu">
-    <button class="ghost" id="b-bag">Bag <span id="bag-n">0</span></button>
-    <button class="ghost" id="b-edit">Edit land</button>
-    <button class="ghost" id="b-deco">Decorate</button>
-    <button class="ghost" id="b-rot">Turn</button>
-    <button class="ghost" id="b-home">My land</button>
-    <button class="ghost" id="b-market">Market</button>
-    <button class="ghost" id="b-deed">Deeds</button>
-    <button class="ghost" id="b-view">View: behind</button>
-    <button class="ghost" id="b-homes">Village homes</button>
-    <button class="ghost" id="b-test">Test tools</button>
-  </div>
-  <div id="homes"></div>
+  <div class="panel" id="top"><div id="lv" title="Your level"><span id="lv-n">1</span></div><div class="who-box"><div class="who-line"><span id="who"></span><span class="coins"><i></i><b id="coins">0</b></span></div><div class="bar"><i id="xp-fill"></i></div><small id="xp-text"></small></div></div>
+  <button class="panel" id="goal" aria-label="Your goal"><span class="gd" id="goal-dist"></span><small id="goal-no"></small><b id="goal-title"></b><div class="bar"><i id="goal-fill"></i></div><p id="goal-hint"></p></button>
+  <div id="corner"><button class="icon" id="b-view" aria-label="Camera: behind you" title="Camera (V)"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg></button><button class="icon" id="b-menu" aria-label="Menu and settings" title="Menu"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M4.9 19.1L7 17M17 7l2.1-2.1"/></svg></button></div>
+  <nav id="dock" aria-label="Game">
+    <button id="b-bag" title="Bag (B)"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 8h14l-1.2 12H6.2L5 8z"/><path d="M9 8V6.5a3 3 0 0 1 6 0V8"/></svg><span>Bag</span><em id="bag-n">0</em></button>
+    <button id="b-edit"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20l4.5-1L19 8.5 15.5 5 5 15.5 4 20z"/><path d="M13.5 7l3.5 3.5"/></svg><span>Edit land</span></button>
+    <button id="b-deco" style="display:none"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><rect x="7.5" y="6" width="9" height="11" rx="1.5"/><path d="M12 3v3M9 21h6M12 17v4M7.5 11.5h9"/></svg><span>Decorate</span></button>
+    <button id="b-travel"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21s-6.5-6.2-6.5-11a6.5 6.5 0 0 1 13 0c0 4.8-6.5 11-6.5 11z"/><circle cx="12" cy="10" r="2.3"/></svg><span>Travel</span></button>
+    <button id="b-land"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 11l9-7 9 7"/><path d="M5.5 9.5V20h13V9.5"/><path d="M10 20v-5h4v5"/></svg><span>My land</span></button>
+    <button id="b-goals"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 21V4"/><path d="M5 4.5h11.5l-2.2 4 2.2 4H5"/></svg><span>Goals</span><em id="goal-dot" class="dot" style="display:none"></em></button>
+  </nav>
+  <div class="panel" id="travel" role="menu"><button id="b-home"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 11l9-7 9 7"/><path d="M5.5 9.5V20h13V9.5"/></svg> Your land<small>home</small></button><button id="b-market"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9h16l-1.5-5h-13L4 9z"/><path d="M5 9v11h14V9M9.5 20v-6h5v6"/></svg> Market street<small>shops, stalls</small></button><button id="b-homes"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h16M6 20V10l6-5 6 5v10"/></svg> Village homes<small>see all 8</small></button><div id="homes"></div></div>
   <div class="panel" id="editbar"><button class="ghost" id="eb-prev" aria-label="Previous plot">◀</button><b id="eb-plot"></b><button class="ghost" id="eb-next" aria-label="Next plot">▶</button><button class="btn" id="eb-add">Add from bag</button><button class="ghost" id="eb-done">Done</button></div>
+  <button class="ghost panel" id="b-rot"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12a8 8 0 1 1-2.6-5.9"/><path d="M20 4v5h-5"/></svg> Turn</button>
   <div class="panel" id="act"><span id="act-text"></span><button class="btn" id="act-btn">Use</button><button class="ghost" id="act-alt" style="display:none"></button></div>
   <div class="panel" id="toast"></div>
-  <div id="keys">W A S D walk · drag to look · E use · B bag · V view · Esc frees the mouse</div>
+  <div id="banner"><small id="ban-kind"></small><b id="ban-title"></b><span id="ban-sub"></span></div>
+  <div id="keys">W A S D walk · drag to look · E use · B bag · V camera · Esc frees the mouse</div>
   <div id="pad"><i></i></div>
   <div id="testnote">Test build · game time runs 60× faster</div>
 </div>

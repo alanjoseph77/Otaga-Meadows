@@ -642,13 +642,13 @@ function guideStep(dt){
 
 
 // ~~ sound: everything is made here, no audio files ~~
-var snd=null, muted=false, PENTA=[0,2,4,7,9,12,14,16].map(function(s){return 261.63*Math.pow(2,s/12)});
+var snd=null, muted=false, vol=1, PENTA=[0,2,4,7,9,12,14,16].map(function(s){return 261.63*Math.pow(2,s/12)});
 function audioStart(){
   if(snd)return;
   var AC=window.AudioContext||window.webkitAudioContext;if(!AC)return;
   try{
     var ctx=new AC(), bus=ctx.createGain(), sr=ctx.sampleRate;
-    bus.gain.value=muted?0:.6; bus.connect(ctx.destination);
+    bus.gain.value=muted?0:.6*vol; bus.connect(ctx.destination);
     var hiss=ctx.createBuffer(1,sr*2,sr); hiss.getChannelData(0).forEach(function(_,i,a){a[i]=Math.random()*2-1});
     /* send a node to the speakers, panned if asked */
     function speak(node,pan){if(!pan||!ctx.createStereoPanner)return node.connect(bus);var pn=ctx.createStereoPanner();pn.pan.value=pan;node.connect(pn);pn.connect(bus)}
@@ -689,7 +689,12 @@ function audioStart(){
         for(var k=0;k<n;k++){g.gain.linearRampToValueAtTime(v,t0+k*.17+.03);g.gain.linearRampToValueAtTime(0,t0+k*.17+.12)}speak(chain(o,filt('bandpass',f*4,3),g),pan);o.start(t0);o.stop(t0+n*.17+.1)}};
   }catch(err){snd=null}
 }
-function setMuted(m){muted=m;if(snd)snd.master.gain.value=m?0:.6;call('onMuted',m)}
+function setMuted(m){muted=m;if(snd)snd.master.gain.value=m?0:.6*vol;call('onMuted',m)}
+/* for the game page: its sounds use the same audio, and it can set the volume and the picture quality */
+window.__snd=function(){return snd};
+window.__volume=function(v){vol=v;if(snd)snd.master.gain.value=muted?0:.6*v};
+window.__quality=function(q){DPR=q==='low'?1:q==='balanced'?Math.min(window.devicePixelRatio||1,1.4):Math.min(window.devicePixelRatio||1,2);opt.adaptive=q!=='high';
+  moonL.castShadow=q!=='low';lamp.castShadow=q!=='low';resize()};
 
 // ~~ the moment at the tree ~~
 var treeRest=0, stepI=0, frogT=4;

@@ -10,7 +10,10 @@ import { buildMarket, SPOTS as MSPOTS, STALL_X, STALL_Z } from './market.js';
 import { buildRoom, RX, RZ, FY, RD, SPOTS } from './room.js';
 import { makeAvatar, LOOKS, DEFAULT_LOOK } from './avatar.js';
 import { drawDeed, RULES, PLOT } from './deed.js';
-import { CROPS, SAPLINGS, FURNITURE, OUTDOOR, HOUSES, SHOPS, LAND, MARKET, SELL_LIMIT, RESALE, itemInfo } from '../game/catalog.js';
+import { CROPS, SAPLINGS, FURNITURE, OUTDOOR, HOUSES, SHOPS, LAND, MARKET, SELL_LIMIT, RESALE, GOALS, LEVEL_XP, UNLOCK, itemInfo } from '../game/catalog.js';
+import { sfx, musicFrame, setVolumes } from './sound.js';
+import { makeGuide } from './guide.js';
+import { makeHouse } from './houses.js';
 import { placeProblem, footprint } from '../game/rules.js';
 import { createLocalBackend } from '../game/backend/local.js';
 import { currentUser } from '../game/auth.js';
@@ -48,15 +51,17 @@ sharpen(); setTimeout(sharpen, 3000);
 const dateOf = ms => new Date(ms).toLocaleDateString(undefined, { day: 'numeric', month: 'long', year: 'numeric' });
 
 let camRef = null, started = false, indoors = false, view = prefs.view || 'behind', face = 0, action = null, deco = null, edit = null, panelFn = null;
-store.on(v => { V = v; lands.forEach(l => l.update(v.plots[l.id]));
+let seen = null;   // what the HUD last showed: goal number, level, homes (to celebrate changes)
+store.on(v => { celebrate(v); V = v; lands.forEach(l => l.update(v.plots[l.id]));
   lands.forEach(l => { if (l.beside) starter.setOpen(Math.sign(l.beside), v.plots[l.id].mine && v.plots[9].mine); }); market.update(v); room.setPlaced(v.home.placed); if (edit) refreshMark(); hud(); if (panelFn) panelFn(); });
 
 const camP = new T.Vector3(), camT = new T.Vector3(), tmp = new T.Vector3();
 
 // ---------- each frame: the character, the camera, the market folk, what you can use ----------
 window.__onFrame = (dt, m, speed, camera) => {
-  camRef = camera; market.frame(dt);
+  camRef = camera; market.frame(dt); guide.frame(dt); musicFrame(dt);
   if (!started) return;
+  guideT -= dt; if (guideT <= 0) { guideT = .25; aimGuide(m); }
   avatar.group.position.set(m.x, m.fy, m.z);
   if (speed > .25) { const want = Math.atan2(m.vx, m.vz); let d = want - face; d = Math.atan2(Math.sin(d), Math.cos(d)); face += d * (1 - Math.exp(-12 * dt)); }
   avatar.group.rotation.y = face; avatar.update(dt, speed);
@@ -111,11 +116,11 @@ function findAction(m) {
     else for (const l of lands) { if (!l.inside(m.x, m.z, 3)) continue; const [lx, lz] = l.local(m.x, m.z), n = l.near(lx, lz); if (!n) continue; const vp = V.plots[l.id];
       if (n.type === 'sale') a = { text: `${l.label} for sale · ${fmt(vp.price)} coins`, run: () => openPanel(() => landPanel(l.id)) };
       else if (!vp.mine) a = { text: `${vp.ownerName}'s land`, run: null };
-      else if (n.type === 'door') a = { text: 'Go inside your hut', run: goIn };
+      else if (n.type === 'door') a = { text: `Go inside your ${homeName()}`, run: goIn };
       else if (n.type === 'bed') a = bedAction(l, n.item);
       else if (n.type === 'tree') a = treeAction(l, n.item);
       else if (n.type === 'deco') a = { text: `Your ${OUTDOOR[n.item.kind].name.toLowerCase()} · Edit land to move it`, run: null };
-      else if (n.type === 'house') a = { text: 'Your hut · the door is at the front · Edit land to move it', run: null };
+      else if (n.type === 'house') a = { text: `Your ${homeName()} · the door is at the front`, run: () => openPanel(homesPanel), runText: 'Upgrade' };
       break; }
     if (!a && !edit) { const n = market.near(m.x, m.z);
       if (n && n.type === 'shop') a = { text: n.shop === 'general' ? 'General store · buy seeds, sell crops' : 'Home & garden · furniture, beds, lanterns', run: () => openPanel(() => shopPanel(n.shop)) };
@@ -149,11 +154,14 @@ function doAction() { if (started && action && action.run && !panelFn) action.ru
 function doAlt() { if (started && action && action.alt && !panelFn) action.alt.run(); }
 
 // ---------- doing things: every change goes through the game ----------
-async function act(name, args) { const r = await store.act(name, args); toast(r.msg, !r.ok); return r; }
+const SOUND = { plant: 'plant', water: 'water', harvest: 'harvest', sell: 'coin', sellBack: 'coin', collect: 'coin', buy: 'buy', buyPlot: 'build', buyStall: 'build', home: 'build', place: 'place', placeOut: 'place', moveOut: 'place', pickup: 'click', removeOut: 'click', list: 'coin', unlist: 'click', testCoins: 'coin' };
+// the server's message, without the goal and level notes (those get a banner of their own)
+async function act(name, args) { const r = await store.act(name, args); const msg = String(r.msg).split(/ (?=Goal done:|Level up!)/)[0];
+  toast(msg, !r.ok); sfx(r.ok ? SOUND[name] || 'click' : 'bad'); return r; }
 
 // ---------- panels ----------
-function openPanel(fn) { panelFn = fn; lastHtml = ''; $('panel').style.display = 'block'; fn(); g.setPaused(true); if (document.pointerLockElement) document.exitPointerLock(); }
-function closePanel() { panelFn = null; $('panel').style.display = 'none'; g.setPaused(!!edit); }
+function openPanel(fn) { if (!panelFn) sfx('open'); closeTravel(); panelFn = fn; lastHtml = ''; $('panel').style.display = 'block'; $('panel').classList.remove('open'); void $('panel').offsetWidth; $('panel').classList.add('open'); fn(); g.setPaused(true); if (document.pointerLockElement) document.exitPointerLock(); }
+function closePanel() { if (panelFn) sfx('close'); panelFn = null; $('panel').style.display = 'none'; g.setPaused(!!edit); }
 // redraw a panel; what you were typing or choosing survives the redraw (the view refreshes every 2 s)
 let lastHtml = '';
 function draw(title, html) { $('p-title').textContent = title; if (html === lastHtml) return; lastHtml = html;
@@ -164,7 +172,8 @@ function draw(title, html) { $('p-title').textContent = title; if (html === last
   if (focus && $(focus)) $(focus).focus(); }
 $('p-close').onclick = closePanel;
 $('panel').addEventListener('click', async e => { const b = e.target.closest('[data-act]'); if (!b) return; const args = JSON.parse(b.dataset.args || '{}');
-  if (b.dataset.act === 'go') return go(args); if (b.dataset.act === 'decorate') { closePanel(); return startDeco(args.item); } if (b.dataset.act === 'deed') return showDeed(V.deeds[args.i]);
+  if (b.dataset.act === 'go') return go(args); if (b.dataset.act === 'panel') return openPanel(PANELS[args.p]); if (b.dataset.act === 'set') return setting(args);
+  if (b.dataset.act === 'edit') { closePanel(); return startEdit(); } if (b.dataset.act === 'seehome') { closePanel(); return seeHome(args.i); } if (b.dataset.act === 'decorate') { closePanel(); return startDeco(args.item); } if (b.dataset.act === 'deed') return showDeed(V.deeds[args.i]);
   if (b.dataset.act === 'putdown') { closePanel(); return startEdit(args.item); } if (b.dataset.act === 'editdone') { closePanel(); return stopEdit(); }
   if (b.dataset.from) for (const [k, id] of Object.entries(JSON.parse(b.dataset.from))) args[k] = $(id).type === 'checkbox' ? $(id).checked : $(id).value;
   b.disabled = true; const r = await act(b.dataset.act, args); if (r.ok && b.dataset.close) closePanel(); else if (b.isConnected) b.disabled = false; });
@@ -178,7 +187,7 @@ function bagPanel() {
   let html = `<p class="note">${V.me ? `${fmt(V.me.coins)} coins.` : ''} Sell your harvest at the market: the general store pays at once, or put it on your own stall for a better price.</p>`;
   if (!Object.keys(rows).length) html += '<p>Your bag is empty.</p>';
   for (const k of Object.keys(groups)) if (rows[k]) html += `<h3>${groups[k]}</h3>` + rows[k].map(([id, n, info]) => `<div class="row"><span><b>${n} ×</b> ${esc(info.name)}</span>${
-    k === 'furniture' ? (indoors ? btn('Place', 'decorate', { item: id.slice(2) }) : '<small>place it inside your hut</small>') : (k === 'outdoor' || k === 'sapling') ? (indoors ? '<small>put it down outside</small>' : btn('Put down', 'putdown', { item: id })) : k === 'crop' ? `<small>market ${V.prices[id].market} each</small>` : ''}</div>`).join('');
+    k === 'furniture' ? (indoors ? btn('Place', 'decorate', { item: id.slice(2) }) : '<small>place it inside your home</small>') : (k === 'outdoor' || k === 'sapling') ? (indoors ? '<small>put it down outside</small>' : btn('Put down', 'putdown', { item: id })) : k === 'crop' ? `<small>market ${V.prices[id].market} each</small>` : ''}</div>`).join('');
   draw('Your bag', html);
 }
 function shopPanel(shop) {
@@ -189,10 +198,11 @@ function shopPanel(shop) {
     html += `<h3>Sell your harvest</h3><p class="note">The store always buys, at ${Math.round(S.buysAt * 100)}% of the fair price. You get more at your own stall. Today: ${sold} of ${SELL_LIMIT} sold here.</p>`;
     html += crops.length ? crops.map(c => `<div class="row"><span><b>${bagCount(c)} ×</b> ${CROPS[c].name}<small> · store ${V.prices[c].store}, market ${V.prices[c].market}</small></span><span>${btn(`Sell 1 · ${coin(V.prices[c].store)}`, 'sell', { item: c, qty: 1 })} ${btn(`Sell all · ${coin(V.prices[c].store * bagCount(c))}`, 'sell', { item: c, qty: bagCount(c) })}</span></div>`).join('') : '<p>Nothing to sell. Harvest your crops first.</p>';
     html += '<h3>Seeds (one bed each)</h3>';
-  } else html += '<p class="note">Furniture goes inside your hut: open your bag there and press Place. Garden things go on your land: press Edit land outside.</p><h3>Furniture</h3>';
+  } else html += '<p class="note">Furniture goes inside your home: open your bag there and press Place. Garden things go on your land: press Edit land outside.</p><h3>Furniture</h3>';
   html += S.sells.map(id => { const info = itemInfo(id), c = id.startsWith('seed:') ? CROPS[id.slice(5)] : null, sp = id.startsWith('sapling:') ? SAPLINGS[id.slice(8)] : null;
     const sub = c ? `grows in ${gameTime(c.grow)} · ${c.yield} per bed · sells ~${c.base} each` : sp ? 'a grown tree in a game day' : id.startsWith('o:bed') ? 'grow one crop at a time in it' : '';
-    const own = bagCount(id) ? ` · you have ${bagCount(id)}` : '';
+    const own = bagCount(id) ? ` · you have ${bagCount(id)}` : '', lv = info.lv || 1;
+    if (V.level.level < lv) return (id === 'sapling:sakura' ? '<h3>Saplings (plant them anywhere on your land)</h3>' : id === 'o:bed' ? '<h3>For your land</h3>' : '') + `<div class="row" style="opacity:.6"><span>${esc(info.name)}<small> · ${coin(info.price)}</small></span><span class="pill grey">Level ${lv}</span></div>`;
     return (id === 'sapling:sakura' ? '<h3>Saplings (plant them anywhere on your land)</h3>' : id === 'o:bed' ? '<h3>For your land</h3>' : '') + `<div class="row"><span>${esc(info.name)}<small>${sub ? ' · ' + sub : ''}${own}</small></span><span>${btn(`Buy · ${coin(info.price)}`, 'buy', { shop, item: id, qty: 1 }, V.me.coins < info.price ? 'disabled title="Not enough coins"' : '')}${c ? ' ' + btn(`× 5 · ${coin(info.price * 5)}`, 'buy', { shop, item: id, qty: 5 }, V.me.coins < info.price * 5 ? 'disabled title="Not enough coins"' : '') : ''}</span></div>`; }).join('');
   // things you bought here, which the shop takes back at half price
   const back = S.sells.filter(id => bagCount(id));
@@ -224,15 +234,15 @@ function landPanel(id) {
   draw(`Buy ${L.label}`, `<div class="paper"><h2>Land Deed</h2><div class="sub">Sold by the village of Otaga Meadows</div>
     <dl><dt>Land</dt><dd>${L.label}, ${L.district}</dd><dt>Size</dt><dd>16 m × 14 m · ${id === 9 ? '' : '12 garden beds, room for trees'}</dd><dt>Price</dt><dd>${fmt(L.price)} game coins</dd><dt>Holder</dt><dd>${esc(V.me.name)}</dd></dl>
     <p class="may">The same rules as your first deed apply. Game coins only: land can never be bought or sold for real money.</p>
-    ${touches ? '' : `<p class="warn">You can only buy land that touches yours. Buy ${LAND[L.needs].label} first.</p>`}
+    ${touches ? '' : `<p class="warn">You can only buy land that touches yours. Buy ${LAND[L.needs].label} first.</p>`}${V.level.level >= (UNLOCK.land[id] || 1) ? '' : `<p class="warn">This land unlocks at level ${UNLOCK.land[id]}. You are level ${V.level.level}.</p>`}
     <label class="agree"><input type="checkbox" id="l-agree"> I agree to the deed's rules</label>
-    ${btn(`Sign and pay ${fmt(L.price)} coins`, 'buyPlot', { plot: id }, `data-from='{"agree":"l-agree"}' data-close="1"${touches && V.me.coins >= L.price ? '' : ' disabled'}`)}
+    ${btn(`Sign and pay ${fmt(L.price)} coins`, 'buyPlot', { plot: id }, `data-from='{"agree":"l-agree"}' data-close="1"${touches && V.me.coins >= L.price && V.level.level >= (UNLOCK.land[id] || 1) ? '' : ' disabled'}`)}
     <small>${V.me.coins >= L.price ? '' : `You have ${fmt(V.me.coins)} coins. `}</small></div>`);
 }
 function stallPanel(i) {
   const s = V.stalls[i];
   if (s.forSale) return draw('A stall of your own', `<p>Sell your harvest here at your own prices. Villagers walking the market buy from it, even while you are away. Price it near the market price and it sells fast; price it high and it sells slowly.</p>
-    <p class="note">${fmt(s.price)} coins, once. The market keeps ${MARKET.fee * 100}% of each sale. Room for ${MARKET.slots} kinds of crop at once.</p>${V.me.stall ? '<p>You already have a stall.</p>' : btn(`Buy the stall · ${coin(s.price)}`, 'buyStall', { stall: s.id })}`);
+    <p class="note">${fmt(s.price)} coins, once. The market keeps ${MARKET.fee * 100}% of each sale. Room for ${MARKET.slots} kinds of crop at once.</p>${V.me.stall ? '<p>You already have a stall.</p>' : V.level.level < UNLOCK.stall ? `<p class="lock">Stalls unlock at level ${UNLOCK.stall}. You are level ${V.level.level}.</p>` : btn(`Buy the stall · ${coin(s.price)}`, 'buyStall', { stall: s.id }, V.me.coins < s.price ? 'disabled title="Not enough coins"' : '')}`);
   if (!s.mine) return draw(`${s.ownerName}'s stall`, `<p>${esc(s.sells || 'Fresh from the farm.')}</p>`);
   const crops = Object.keys(CROPS).filter(c => bagCount(c));
   let html = `<div class="row"><span>Takings waiting: <b>${coin(s.till)}</b><small> · after the ${MARKET.fee * 100}% market fee</small></span>${btn('Collect', 'collect', {}, s.till ? '' : 'disabled')}</div><h3>On your counter</h3>`;
@@ -249,13 +259,129 @@ function stallPanel(i) {
 }
 function deedsPanel() { draw('Your land deeds', V.deeds.map((d, i) => `<div class="row"><span><b>${d.no}</b> · ${d.label}, ${d.district}<small> · signed ${dateOf(d.signedAt)}</small></span><button class="btn sm" data-act="deed" data-args='{"i":${i}}'>Read</button></div>`).join('')); }
 function testPanel() { draw('Test tools', `<p class="note">Only in this test build. Game time runs ${V.scale}× faster than real time here, so a game day is ${secs(86400 / V.scale)}.</p>
-  <div class="row"><span>Get 1,000 coins</span>${btn('+1,000', 'testCoins')}</div><div class="row"><span>Skip ahead one game hour (crops grow, stalls sell)</span>${btn('Skip 1 h', 'testSkip', { hours: 1 })}</div>
+  <div class="row"><span>Get 1,000 coins</span>${btn('+1,000', 'testCoins')}</div><div class="row"><span>Get 500 XP</span>${btn('+500 XP', 'testXP')}</div><div class="row"><span>Skip ahead one game hour (crops grow, stalls sell)</span>${btn('Skip 1 h', 'testSkip', { hours: 1 })}</div>
   <div class="row"><span>Skip ahead a game day</span>${btn('Skip 24 h', 'testSkip', { hours: 24 })}</div><div class="row"><span>Start again with a new deed</span><button class="ghost" id="t-reset">Reset this browser</button></div>`);
   $('t-reset').onclick = () => { if (confirm('Delete your test village in this browser and start again?')) { localStorage.removeItem('otaga-meadows-world-1'); location.reload(); } }; }
 
+// ---------- your home, your land, goals, settings ----------
+const homeKind = () => { for (const l of lands) { const h = V.plots[l.id].mine && l.items.find(it => it.type === 'house'); if (h) return h.kind; } return 'hut'; };
+const homeName = () => HOUSES[homeKind()].name.toLowerCase();
+const ICON_HOUSE = '<svg class="ico" viewBox="0 0 24 24" style="width:30px;height:30px"><path d="M2.5 11.5l9.5-7 9.5 7"/><path d="M5.5 10v10h13V10"/><path d="M10 20v-5h4v5"/></svg>';
+function landsPanel() {
+  const mine = Object.values(V.plots).filter(p => p.mine), sale = Object.values(V.plots).filter(p => !p.owner);
+  const pic = homeThumbs()[homeKind()];
+  let html = `<div class="card now"><div class="pic" style="width:96px;height:72px">${pic ? `<img src="${pic}" alt="" style="width:100%;height:100%;object-fit:cover;border-radius:10px">` : ICON_HOUSE}</div><div class="txt"><b>Your ${esc(homeName())}</b><small>${(V.me.homes || []).length} of ${Object.keys(HOUSES).length} homes owned · upgrade with coins as you level up</small></div>${btn('Homes', 'panel', { p: 'homes' })}</div>`;
+  html += `<h3>Your land</h3>` + mine.map(p => `<div class="row"><span><b>${p.label}</b> · ${p.district}<small> · 16 × 14 m · ${p.items.filter(i => i.type === 'bed').length} beds · ${p.items.filter(i => i.type === 'tree').length} trees</small></span><span>${btn('Go', 'go', { to: p.id })}</span></div>`).join('');
+  html += `<div class="row"><span>Arrange your land<small> · move your home, beds, trees and garden things</small></span>${btn('Edit land', 'edit', {})}</div>`;
+  if (sale.length) html += `<h3>Land for sale next door</h3>` + sale.map(p => { const lv = UNLOCK.land[p.id] || 1, ok = V.level.level >= lv;
+    return `<div class="row"><span><b>${p.label}</b><small> · ${fmt(p.price)} coins${ok ? '' : ` · <span class="lock">unlocks at level ${lv}</span>`}</small></span>${btn('Look', 'go', { to: p.id })}</div>`; }).join('');
+  html += `<h3>Your deeds</h3>` + V.deeds.map((d, i) => `<div class="row"><span><b>${d.no}</b> · ${d.label}<small> · signed ${dateOf(d.signedAt)}</small></span><button class="btn sm" data-act="deed" data-args='{"i":${i}}'>Read</button></div>`).join('');
+  draw('My land', html);
+}
+// small pictures of every home, drawn once with a renderer of their own
+let thumbs = null;
+function homeThumbs() { if (thumbs) return thumbs; thumbs = {};
+  try { const W = 192, H = 144, cv = document.createElement('canvas'), r = new T.WebGLRenderer({ canvas: cv, antialias: true, alpha: true, preserveDrawingBuffer: true }); r.setSize(W, H, false);
+    const sc = new T.Scene(); sc.add(new T.HemisphereLight('#c8d4ff', '#2a2030', 1.1)); const sun = new T.DirectionalLight('#ffe6c8', 1.3); sun.position.set(4, 7, 6); sc.add(sun);
+    const cam = new T.PerspectiveCamera(30, W / H, .1, 200);
+    for (const k of Object.keys(HOUSES)) { const h = makeHouse(T, k, {}); h.scale.setScalar(HOUSES[k].s || 1); sc.add(h); h.updateMatrixWorld(true);
+      const box = new T.Box3().setFromObject(h), c = box.getCenter(new T.Vector3()), sz = box.getSize(new T.Vector3()), d = Math.max(sz.x, sz.y * 1.3, sz.z) * 2.1;
+      cam.position.set(c.x + d * .62, c.y + d * .42, c.z + d * .78); cam.lookAt(c.x, c.y - sz.y * .08, c.z); r.render(sc, cam); thumbs[k] = cv.toDataURL('image/png'); sc.remove(h); }
+    r.dispose(); } catch (e) { console.warn('home pictures', e); }
+  return thumbs; }
+function homesPanel() { const pics = homeThumbs();
+  const cur = homeKind();
+  const allLand = Object.keys(LAND).every(id => V.me.plots.includes(Number(id)));
+  let html = `<p class="coins-line">You have <b>${coin(V.me.coins)}</b> coins · level <b>${V.level.level}</b></p><p class="note">A new home is built where your house stands (things in the way go into your bag; a bed with a crop growing stops it). Your furniture moves in with you. Homes you own stay yours: move back any time, free.</p>`;
+  html += Object.entries(HOUSES).map(([k, H]) => { const own = (V.me.homes || []).includes(k), here = k === cur, lvOk = V.level.level >= H.lv, landOk = !H.allLand || allLand, i = HOMES.findIndex(h => h.kind === k);
+    const why = !lvOk ? `Level ${H.lv}` : !landOk ? 'Needs all 3 plots' : '';
+    const action = here ? '<span class="pill">You live here</span>' : own ? btn('Move in', 'home', { kind: k }) : why ? `<span class="pill grey">${why}</span>` : btn(`Build · ${coin(H.price)}`, 'home', { kind: k }, V.me.coins < H.price ? 'disabled title="Not enough coins"' : '');
+    return `<div class="card${here ? ' now' : ''}${!own && why ? ' locked' : ''}"><div class="pic" style="width:96px;height:72px">${pics[k] ? `<img src="${pics[k]}" alt="" style="width:100%;height:100%;object-fit:cover;border-radius:10px">` : ICON_HOUSE}</div><div class="txt"><b>${H.name}</b><small>${H.price ? fmt(H.price) + ' coins' : 'Free starter'} · level ${H.lv}${H.allLand ? ' · all 3 plots' : ''} · ${H.w} × ${H.d} m${own && !here ? ' · owned' : ''}</small><br>${i >= 0 ? `<button class="ghost" style="min-height:30px;padding:3px 10px;font-size:12.5px;margin-top:5px" data-act="seehome" data-args='{"i":${i}}'>See it in the village</button>` : ''}</div><span>${action}</span></div>`; }).join('');
+  draw('Homes', html);
+}
+// what a level unlocks
+function unlocksAt(L) { const out = [];
+  Object.values(CROPS).forEach(c => (c.lv || 1) === L && out.push(c.seedName)); Object.values(SAPLINGS).forEach(c => (c.lv || 1) === L && out.push(c.name));
+  Object.values(FURNITURE).forEach(c => (c.lv || 1) === L && out.push(c.name)); Object.values(OUTDOOR).forEach(c => (c.lv || 1) === L && out.push(c.name));
+  Object.values(HOUSES).forEach(h => h.lv === L && h.price && out.push(`the ${h.name}`)); if (UNLOCK.stall === L) out.push('a market stall');
+  Object.entries(UNLOCK.land).forEach(([id, l]) => l === L && out.push(LAND[id].label)); return out; }
+function goalsPanel() {
+  const L = V.level, done = new Set(V.me.done || []), cur = V.goal;
+  let html = `<div class="card now"><div class="pic" style="font:800 24px Georgia,serif">${L.level}</div><div class="txt"><b>Level ${L.level}</b><small>${L.to ? `${fmt(L.xp - L.from)} of ${fmt(L.to - L.from)} XP to level ${L.level + 1}` : 'Top level'}</small><div class="bar"><i style="width:${L.to ? (L.xp - L.from) / (L.to - L.from) * 100 : 100}%"></i></div></div></div>`;
+  const next = []; for (let k = L.level + 1; k <= L.level + 6 && next.length < 4; k++) { const u = unlocksAt(k); if (u.length) next.push(`<b>Level ${k}:</b> ${u.join(', ')}`); }
+  if (next.length) html += `<h3>Coming up</h3><p class="note">${next.join('<br>')}</p>`;
+  html += `<p class="note">XP: plant ${3}, water ${1}, harvest ${2} per crop, sell ${1} per crop, plus each goal.</p><h3>Goals</h3>`;
+  html += GOALS.map((G, k) => { const isDone = done.has(G.id), isCur = cur && cur.id === G.id;
+    return `<div class="goal-row${isDone ? ' done' : isCur ? ' cur' : ''}"><i>${isDone ? '✓' : k + 1}</i><div><b>${esc(G.title)}</b><small>${isCur ? esc(G.hint) + `<br>${cur.have} of ${cur.need}` : ''}${isCur ? ' · ' : ''}reward ${fmt(G.coins)} coins${G.xp ? ` and ${G.xp} XP` : ''}</small></div></div>`; }).join('');
+  if (!cur) html += '<p>Every goal is done. Keep farming, trading and building your dream home.</p>';
+  draw('Goals', html);
+}
+// settings, kept in this browser
+const SET = Object.assign({ quality: matchMedia('(pointer:coarse)').matches ? 'balanced' : 'high', fx: .8, music: .5, sound: true }, prefs.set || {});
+function applySettings() { prefs.set = SET; savePrefs(); window.__quality && window.__quality(SET.quality); window.__volume && window.__volume(SET.sound ? 1 : 0); setVolumes(SET.sound ? SET.fx : 0, SET.sound ? SET.music : 0); }
+function setting(a) { Object.assign(SET, a); applySettings(); sfx('click'); if (a.view && a.view !== view) toggleView(); menuPanel(); }
+function menuPanel() {
+  const seg = (key, opts) => `<span class="seg">${opts.map(([v, t]) => `<button data-act="set" data-args='${esc(JSON.stringify({ [key]: v }))}' aria-pressed="${(key === 'view' ? view : SET[key]) === v}">${t}</button>`).join('')}</span>`;
+  draw('Menu', `<h3>Camera</h3><div class="row"><span>View<small> · V on a keyboard</small></span>${seg('view', [['behind', 'Behind you'], ['eyes', 'Your eyes']])}</div>
+    <h3>Sound</h3><div class="row"><span>Sound</span>${seg('sound', [[true, 'On'], [false, 'Off']])}</div>
+    <div class="row"><span>Effects</span><input type="range" id="v-fx" min="0" max="1" step=".05" value="${SET.fx}" aria-label="Effects volume"></div>
+    <div class="row"><span>Music</span><input type="range" id="v-music" min="0" max="1" step=".05" value="${SET.music}" aria-label="Music volume"></div>
+    <h3>Graphics</h3><div class="row"><span>Quality<small> · lower is smoother on older phones</small></span>${seg('quality', [['high', 'High'], ['balanced', 'Balanced'], ['low', 'Low']])}</div>
+    <h3>Game</h3><div class="row"><span>How to play</span>${btn('Show', 'panel', { p: 'help' })}</div><div class="row"><span>Test tools<small> · coins, XP, skip time</small></span>${btn('Open', 'panel', { p: 'test' })}</div>
+    <div class="row"><span>Start a new game<small> · deletes your village in this browser</small></span><button class="ghost" id="m-reset">Restart</button></div>`);
+  $('v-fx').oninput = e => { SET.fx = +e.target.value; applySettings(); }; $('v-fx').onchange = () => sfx('coin');
+  $('v-music').oninput = e => { SET.music = +e.target.value; applySettings(); };
+  $('m-reset').onclick = () => { if (confirm('Delete your village in this browser and start a new game?')) { localStorage.removeItem('otaga-meadows-world-1'); location.reload(); } }; }
+function helpPanel() { draw('How to play', `<p><b>Walk</b> with W A S D or the arrow keys, Shift to run; drag to look around. On a phone, use the joystick and drag the screen.</p>
+  <p><b>Use</b> what is in front of you with E or the Use button: plant seeds in a bed, water it (it grows twice as fast), harvest it when it is ready. Ripe crops wilt after a game day.</p>
+  <p><b>Sell</b> at the market street (Travel › Market): the general store pays at once; your own stall pays more, villagers buy over time.</p>
+  <p><b>Build</b>: buy garden beds, lanterns and trees and arrange them in Edit land. Buy furniture and place it inside your home. Upgrade to a bigger home in My land › Homes.</p>
+  <p><b>Level up</b> by farming and trading: new crops, land and homes unlock as you go. Goals guide you; follow the gold arrow.</p>
+  <p class="note">Test build: game time runs ${V.scale}× faster, so a game day is ${secs(86400 / V.scale)}.</p>`); }
+const PANELS = { homes: homesPanel, goals: goalsPanel, land: landsPanel, menu: menuPanel, help: helpPanel, test: testPanel };
+
+// celebrations: a goal done, a level up, a new home
+// one at a time: each shows for 3.8 s, the next waits its turn
+const banners = []; let bannerBusy = false;
+function banner(...a) { banners.push(a); if (!bannerBusy) nextBanner(); }
+function nextBanner() { const a = banners.shift(); if (!a) { bannerBusy = false; return; } bannerBusy = true; const [kind, title, sub, sound] = a;
+  $('ban-kind').textContent = kind; $('ban-title').textContent = title; $('ban-sub').textContent = sub || '';
+  const b = $('banner'); b.classList.remove('on'); void b.offsetWidth; b.classList.add('on'); if (sound) sfx(sound); setTimeout(nextBanner, banners.length > 2 ? 1800 : 3500); }
+function celebrate(v) { if (!seen || !v.me) return; const q = [];
+  const gNo = v.goal ? v.goal.no : GOALS.length + 1;
+  if (gNo > seen.goal) { const G = GOALS[gNo - 2]; if (G) q.push(['Goal complete', G.title, `+${fmt(G.coins)} coins${G.xp ? ` · +${G.xp} XP` : ''}${v.goal ? ` · next: ${v.goal.title}` : ''}`, 'goal']); $('goal').classList.remove('pulse'); void $('goal').offsetWidth; $('goal').classList.add('pulse'); }
+  if (v.level.level > seen.level) { const u = unlocksAt(v.level.level); q.push(['Level up', `Level ${v.level.level}`, u.length ? `New: ${u.join(', ')}` : 'Keep growing!', 'level']); }
+  if ((v.me.homes || []).length > seen.homes) q.push(['New home', 'Your home is built', 'Go inside and see your furniture.', 'build']);
+  seen = { goal: gNo, level: v.level.level, homes: (v.me.homes || []).length };
+  q.forEach(x => banner(...x)); }
+
+// the gold arrow: where the current goal wants you to go
+const guide = makeGuide(); let guideT = 0, guideAt = null;
+function goalTarget(m) {
+  const G = V.goal; if (!G || indoors || edit) return null;
+  const mineL = lands.filter(l => V.plots[l.id].mine);
+  if (G.target === 'bed') { let best = null, bd = 1e9; const stat = G.stat || 'plant', bag = V.bag;
+    const want = it => { const c = it.crop; if (stat === 'water') return c && !c.watered && c.stage < 2; if (stat === 'harvest') return c && c.stage >= 2;
+      if (G.level) return (!c && Object.keys(bag).some(k => k.startsWith('seed:'))) || (c && c.stage >= 2) || (c && !c.watered && c.stage < 2); return !c; };
+    let list = []; mineL.forEach(l => l.items.forEach(it => { if (it.type === 'bed' && want(it)) list.push([l, it]); }));
+    if (!list.length && stat === 'harvest') mineL.forEach(l => l.items.forEach(it => { if (it.type === 'bed' && it.crop) list.push([l, it]); }));
+    if (stat === 'plant' && !Object.keys(V.bag).some(k => k.startsWith('seed:'))) return { p: market.world(...MSPOTS.general), h: 3.2, why: 'seeds' };
+    list.forEach(([l, it]) => { const w = l.world(it.x, it.z), d = Math.hypot(w[0] - m.x, w[1] - m.z); if (d < bd) { bd = d; best = { p: w, h: 1.6 }; } }); return best; }
+  if (G.target === 'store') return { p: market.world(...MSPOTS.general), h: 3.2 };
+  if (G.target === 'homeshop') return { p: market.world(...MSPOTS.home), h: 3.2 };
+  if (G.target === 'stall') { const s = V.stalls.find(x => x.mine) || V.stalls.find(x => x.forSale); return s ? { p: market.world(STALL_X[V.stalls.indexOf(s)], STALL_Z + 1.6), h: 3 } : null; }
+  if (G.target === 'door') { if (G.stat === 'place' && !Object.keys(V.bag).some(k => k.startsWith('f:'))) return { p: market.world(...MSPOTS.home), h: 3.2 };
+    for (const l of mineL) { const d = l.door(); if (d) return { p: l.world(d.lx, d.lz), h: 2.4 }; } }
+  if (G.target === 'land') { const l = lands.find(l => !V.plots[l.id].owner); return l ? { p: l.world(0, FZ + .6), h: 2.6 } : null; }
+  return null; }
+function aimGuide(m) { const t = started && goalTarget(m); guideAt = t || null;
+  if (!t) { guide.set(null); $('goal-dist').textContent = ''; return; }
+  const y = window.__height(t.p[0], t.p[1]), d = Math.hypot(t.p[0] - m.x, t.p[1] - m.z);
+  guide.set(d > 2.2 ? [t.p[0], y, t.p[1]] : null, t.h); $('goal-dist').textContent = d > 2.2 ? `${Math.round(d)} m` : 'here'; }
+
 // ---------- decorating inside the hut ----------
-function startDeco(item) { if (!indoors) return toast('Go inside your hut to place furniture.'); deco = { item, rot: 0, lx: 0, lz: 0, ok: false, ghost: room.setGhost(item) }; $('b-deco').textContent = 'Cancel placing'; $('b-rot').style.display = 'block'; }
-function stopDeco() { deco = null; room.setGhost(null); $('b-deco').textContent = 'Decorate'; $('b-rot').style.display = 'none'; }
+function startDeco(item) { if (!indoors) return toast('Go inside your home to place furniture.'); deco = { item, rot: 0, lx: 0, lz: 0, ok: false, ghost: room.setGhost(item) }; $('b-deco').querySelector('span').textContent = 'Stop placing'; $('b-rot').style.display = 'flex'; }
+function stopDeco() { deco = null; room.setGhost(null); $('b-deco').querySelector('span').textContent = 'Decorate'; $('b-rot').style.display = 'none'; }
 function moveGhost(m) { const lx = m.x - RX - Math.sin(face) * -.85, lz = m.z - RZ - Math.cos(face) * -.85;
   deco.lx = Math.round(lx * 4) / 4; deco.lz = Math.round(lz * 4) / 4; deco.ok = room.canPlace(deco.item, deco.lx, deco.lz);
   deco.ghost.position.set(deco.lx, FY, deco.lz); deco.ghost.rotation.y = deco.rot * Math.PI / 2; deco.ghost.visible = true;
@@ -272,11 +398,11 @@ function startEdit(item) {
   if (indoors) return toast('Go outside to edit your land.');
   if (!edit) { const mine = myLands(), here = mine.find(l => l.inside(me.x, me.z)) || mine[0]; if (!here) return toast('You have no land yet.');
     edit = { land: here, sel: null, carry: null, drag: null, last: null };
-    g.setPaused(true); document.body.classList.add('editing'); $('b-edit').textContent = 'Done editing'; $('editbar').style.display = 'flex'; editBar(); }
+    g.setPaused(true); document.body.classList.add('editing'); closeTravel(); $('b-edit').querySelector('span').textContent = 'Done'; $('b-edit').setAttribute('aria-pressed', 'true'); $('editbar').style.display = 'flex'; editBar(); }
   if (item) startBag(item); else toast('Drag anything on your land to move it. Tap a thing to turn it or put it in your bag.');
 }
 function stopEdit() { if (!edit) return; endCarry(); select(null); edit = null; if (!panelFn) g.setPaused(false); document.body.classList.remove('editing');
-  $('b-edit').textContent = 'Edit land'; $('editbar').style.display = 'none'; $('b-rot').style.display = 'none'; snapCam(); }
+  $('b-edit').querySelector('span').textContent = 'Edit land'; $('b-edit').setAttribute('aria-pressed', 'false'); $('editbar').style.display = 'none'; $('b-rot').style.display = 'none'; snapCam(); }
 function editBar() { const mine = myLands(); $('eb-plot').textContent = `${edit.land.label}${mine.length > 1 ? ` · ${mine.indexOf(edit.land) + 1} of ${mine.length}` : ''}`;
   $('eb-prev').style.display = $('eb-next').style.display = mine.length > 1 ? '' : 'none'; }
 function showPlot(d) { if (!edit) return; endCarry(); select(null); const mine = myLands(); edit.land = mine[(mine.indexOf(edit.land) + d + mine.length) % mine.length]; editBar(); }
@@ -285,7 +411,7 @@ function selected() { const s = edit && edit.sel; return s ? s.land.items.find(i
 function select(land, it) { if (!edit) return; edit.sel = land && it ? { land, id: it.id } : null; refreshMark(); }
 function refreshMark() { lands.forEach(l => l.setMark(null)); if (!edit || !edit.sel) { $('b-rot').style.display = edit && edit.carry ? 'block' : 'none'; return; }
   const it = selected(); if (!it) { edit.sel = null; return refreshMark(); }
-  if (!edit.carry) edit.sel.land.setMark(footprint(it.type, it.kind, it.x, it.z, it.rot)); $('b-rot').style.display = 'block'; }
+  if (!edit.carry) edit.sel.land.setMark(footprint(it.type, it.kind, it.x, it.z, it.rot)); $('b-rot').style.display = 'flex'; }
 // where the pointer is on the ground
 function groundAt(e) { if (!camRef) return null; const r = host.getBoundingClientRect(); ndc.set((e.clientX - r.left) / r.width * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1);
   ray.setFromCamera(ndc, camRef); const o = ray.ray.origin, d = ray.ray.direction; if (d.y > -1e-4) return null; const t = (groundY() - o.y) / d.y; return [o.x + d.x * t, o.z + d.z * t]; }
@@ -294,7 +420,7 @@ function itemAt(x, z) { let best = null, area = 1e9;
     if (lx > f.x0 - .15 && lx < f.x1 + .15 && lz > f.z0 - .15 && lz < f.z1 + .15 && a < area) { area = a; best = { land: l, it, lx, lz }; } } }
   return best; }
 // carrying: the see-through copy follows the pointer, green where it fits, red where it does not
-function startBag(item) { endCarry(); select(null); edit.carry = Object.assign(carryOf(item), { rot: 0, off: [0, 0] }); const w = edit.land.world(0, 1.5); moveCarry(w); $('b-rot').style.display = 'block';
+function startBag(item) { endCarry(); select(null); edit.carry = Object.assign(carryOf(item), { rot: 0, off: [0, 0] }); const w = edit.land.world(0, 1.5); moveCarry(w); $('b-rot').style.display = 'flex';
   toast(`Tap where the ${edit.carry.name} goes, or drag it there. R or Turn turns it.`); }
 function moveCarry(p) { const c = edit.carry; if (!c) return; edit.last = p;
   const land = myLands().find(l => l.inside(p[0], p[1]));
@@ -338,9 +464,9 @@ addEventListener('pointerup', pointerUp); addEventListener('pointercancel', e =>
 async function placeIt() { const r = await act('place', { item: deco.item, x: deco.lx, z: deco.lz, rot: deco.rot }); if (r.ok) stopDeco(); }
 
 // ---------- moving about ----------
-function goIn() { if (edit) stopEdit(); indoors = true; g.place(RX + SPOTS.door[0], RZ + .6, 0, 0); face = Math.PI; camP.set(RX, FY + 1.75, RZ + RD / 2 - .25); camT.set(RX, FY + 1.1, RZ + RD / 2); $('b-deco').style.display = 'block'; $('b-edit').style.display = 'none'; toast('Your hut. Open your bag and press Place to put furniture in.'); }
+function goIn() { if (edit) stopEdit(); closeTravel(); sfx('door'); indoors = true; g.place(RX + SPOTS.door[0], RZ + .6, 0, 0); face = Math.PI; camP.set(RX, FY + 1.75, RZ + RD / 2 - .25); camT.set(RX, FY + 1.1, RZ + RD / 2); $('b-deco').style.display = ''; $('b-edit').style.display = 'none'; toast(`Inside your ${homeName()}. Open your bag and press Place to put furniture in.`); }
 // out of the door, wherever your house stands now, facing away from it
-function goOut() { if (deco) stopDeco(); indoors = false; $('b-deco').style.display = 'none'; $('b-edit').style.display = '';
+function goOut() { if (deco) stopDeco(); sfx('door'); indoors = false; $('b-deco').style.display = 'none'; $('b-edit').style.display = '';
   const l = lands.find(l => V.plots[l.id].mine && l.door()) || starter, d = l.door(); if (!d) return go({ to: 9 });
   const a = d.rot * Math.PI / 2, w = l.world(d.lx + Math.sin(a) * .3, d.lz + Math.cos(a) * .3), yaw = l.ry + a + Math.PI; g.place(w[0], w[1], yaw, .05); face = yaw + Math.PI; snapCam(); }
 async function rest() { const r = await store.act('testSkip', { hours: 8 }); toast(r.ok ? 'You slept for eight game hours. Your crops grew and your stall kept selling.' : r.msg); }
@@ -354,8 +480,14 @@ function go({ to }) { closePanel(); if (edit) stopEdit(); if (to === 'market') p
 
 let toastT = 0;
 function toast(t, bad) { const el = $('toast'); el.textContent = t; el.classList.toggle('bad', !!bad); el.style.display = 'block'; clearTimeout(toastT); toastT = setTimeout(() => el.style.display = 'none', 4200); }
-function hud() { if (!V.me) return; $('coins').textContent = fmt(V.me.coins); $('who').textContent = V.me.name; $('b-view').textContent = view === 'behind' ? 'View: behind' : 'View: eyes';
-  const n = Object.values(V.bag).reduce((a, b) => a + b, 0); $('bag-n').textContent = n; }
+function hud() { if (!V.me) return; $('coins').textContent = fmt(V.me.coins); $('who').textContent = V.me.name;
+  $('b-view').setAttribute('aria-label', view === 'behind' ? 'Camera: behind you' : 'Camera: your eyes'); $('b-view').style.color = view === 'eyes' ? 'var(--gold)' : '';
+  const n = Object.values(V.bag).reduce((a, b) => a + b, 0); $('bag-n').textContent = n; $('bag-n').style.display = n ? '' : 'none';
+  const L = V.level; $('lv-n').textContent = L.level; $('xp-fill').style.width = L.to ? `${Math.min(100, (L.xp - L.from) / (L.to - L.from) * 100)}%` : '100%';
+  $('xp-text').textContent = L.to ? `Level ${L.level} · ${fmt(L.xp - L.from)} / ${fmt(L.to - L.from)} XP` : `Level ${L.level} · top level`;
+  const G = V.goal; $('goal').style.display = G && started ? 'block' : 'none'; $('goal-dot').style.display = G ? '' : 'none';
+  if (G) { $('goal-no').textContent = `Goal ${G.no} of ${G.of}`; $('goal-title').textContent = G.title; $('goal-hint').textContent = G.hint;
+    $('goal-fill').style.width = `${Math.min(100, G.have / G.need * 100)}%`; } }
 
 addEventListener('keydown', e => { if (!started || e.target.closest('input,select')) return;
   if (e.code === 'Escape' && panelFn) return closePanel();
@@ -363,33 +495,41 @@ addEventListener('keydown', e => { if (!started || e.target.closest('input,selec
   if (e.code === 'KeyX') doAlt();
   if (e.code === 'Escape' && edit && !panelFn) { if (edit.carry) endCarry(); else if (edit.sel) select(null); else stopEdit(); } });
 $('act-btn').onclick = e => { e.stopPropagation(); doAction(); }; $('act-alt').onclick = e => { e.stopPropagation(); doAlt(); };
-function toggleView() { view = view === 'behind' ? 'eyes' : 'behind'; prefs.view = view; savePrefs(); hud(); if (view === 'behind') snapCam(); }
-$('b-view').onclick = toggleView; $('b-home').onclick = () => go({ to: 9 }); $('b-market').onclick = () => go({ to: 'market' });
-$('b-bag').onclick = () => openPanel(bagPanel); $('b-deed').onclick = () => openPanel(deedsPanel); $('b-test').onclick = () => openPanel(testPanel);
+function toggleView() { view = view === 'behind' ? 'eyes' : 'behind'; prefs.view = view; savePrefs(); hud(); sfx('click'); if (view === 'behind') snapCam(); if (panelFn === menuPanel) menuPanel(); }
+$('b-view').onclick = toggleView; $('b-home').onclick = () => { closeTravel(); go({ to: 9 }); }; $('b-market').onclick = () => { closeTravel(); go({ to: 'market' }); };
+$('b-bag').onclick = () => openPanel(bagPanel); $('b-land').onclick = () => openPanel(landsPanel); $('b-goals').onclick = () => openPanel(goalsPanel); $('b-menu').onclick = () => openPanel(menuPanel);
+$('goal').onclick = () => { if (matchMedia('(pointer:coarse)').matches && !$('goal').classList.contains('open')) { $('goal').classList.add('open'); setTimeout(() => $('goal').classList.remove('open'), 6000); } else openPanel(goalsPanel); };
+$('b-travel').onclick = () => { const o = !$('travel').classList.contains('open'); closeTravel(); if (o) { $('travel').classList.add('open'); $('b-travel').setAttribute('aria-pressed', 'true'); sfx('open'); } };
+function closeTravel() { $('travel').classList.remove('open'); $('homes').classList.remove('open'); $('b-travel').setAttribute('aria-pressed', 'false'); }
+$('st-how').onclick = () => $('howto').classList.toggle('open');
 $('b-deco').onclick = () => { if (deco) stopDeco(); else openPanel(bagPanel); }; $('b-rot').onclick = () => { if (deco) deco.rot = (deco.rot + 1) % 4; if (edit) turnIt(); };
 $('b-edit').onclick = () => { if (edit) stopEdit(); else startEdit(); };
 $('eb-prev').onclick = () => showPlot(-1); $('eb-next').onclick = () => showPlot(1); $('eb-add').onclick = () => openPanel(editPanel); $('eb-done').onclick = () => stopEdit();
 $('b-homes').onclick = () => $('homes').classList.toggle('open');
 HOMES.forEach(h => { const b = document.createElement('button'); b.innerHTML = `<b>${h.label[0]}</b><span>${h.label[1]}</span>`;
-  b.onclick = () => { $('homes').classList.remove('open'); indoors = false; const Q = window.__PLOTS[h.plot], s = Q.loc(.8, 9.8), t = Q.loc(0, -1); g.place(s[0], s[1], Math.atan2(-(t[0] - s[0]), -(t[1] - s[1])), .05); snapCam(); };
+  b.onclick = () => seeHome(HOMES.indexOf(h));
   $('homes').appendChild(b); });
 
+function seeHome(i) { const h = HOMES[i]; closeTravel(); if (edit) stopEdit(); if (deco) stopDeco(); indoors = false; $('b-deco').style.display = 'none'; $('b-edit').style.display = '';
+  const Q = window.__PLOTS[h.plot], s = Q.loc(.8, 9.8), t = Q.loc(0, -1); g.place(s[0], s[1], Math.atan2(-(t[0] - s[0]), -(t[1] - s[1])), .05); snapCam(); }
+
 // handy for checking the build from the browser console
-window.__test = { store, goIn, goOut, go, act, openPanel, closePanel, bagPanel, shopPanel, stallPanel, landPanel, boardPanel, startDeco, startEdit, stopEdit, get edit() { return edit; }, get camera() { return camRef; }, set face(v) { face = v; }, groundAt, itemAt, turnIt, select, lands, market, get action() { return action && action.text; }, get V() { return V; } };
+window.__test = { store, sfx, homesPanel, goalsPanel, menuPanel, landsPanel, get guide() { return guideAt; }, goIn, goOut, go, act, openPanel, closePanel, bagPanel, shopPanel, stallPanel, landPanel, boardPanel, startDeco, startEdit, stopEdit, get edit() { return edit; }, get camera() { return camRef; }, set face(v) { face = v; }, groundAt, itemAt, turnIt, select, lands, market, get action() { return action && action.text; }, get V() { return V; } };
 
 // ---------- start: new deed, or carry on ----------
 function begin() {
   started = true; $('start').style.display = 'none'; $('deed').style.display = 'none'; $('hud').style.display = 'block';
   avatar.setLook(V.me.look); avatar.setName(V.me.name);
   drawDeed(deedCanvas, { name: V.me.name, date: dateOf(V.deeds[0].signedAt), signed: true }); room.refreshDeed();
-  hud(); go({ to: 9 }); g.start(false);
+  applySettings(); hud(); go({ to: 9 }); g.start(false); applySettings(); seen = { goal: V.goal ? V.goal.no : 99, level: V.level.level, homes: (V.me.homes || []).length };
   // the mouse stays free at the start so the buttons work; click the world to look around with it, Esc frees it again
   const free = () => { if (document.pointerLockElement) document.exitPointerLock(); }; free(); document.addEventListener('pointerlockchange', free, { once: true }); setTimeout(() => document.removeEventListener('pointerlockchange', free), 1500); store.poll(2000);
-  toast(`Welcome, ${V.me.name}. Plant and water your beds, then sell the harvest at the market across the lane.`);
+  if (V.goal && V.goal.no === 1) banner('Your first day', 'Welcome to your land', 'Follow the gold arrow to your first goal.', 'goal');
+  else toast(`Welcome back, ${V.me.name}.${V.goal ? ` Your goal: ${V.goal.title.toLowerCase()}.` : ''}`);
 }
 if (V.me) {
   $('st-title').textContent = `Welcome back, ${V.me.name}`; $('st-text').textContent = 'Your land, crops and stall are as you left them (and kept growing and selling while you were away).';
-  $('st-buttons').innerHTML = '<button class="btn" id="cont">Continue</button>'; $('cont').onclick = begin;
+  $('st-buttons').innerHTML = '<button class="btn" id="cont">Continue</button>'; $('cont').onclick = begin; $('st-title').style.fontSize = 'clamp(30px,6vw,50px)';
 } else $('claim').onclick = openDeed;
 
 // ---------- the deed card, with a live preview of your villager ----------
